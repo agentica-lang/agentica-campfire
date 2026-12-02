@@ -57,25 +57,23 @@ end
 def png(head: Bytes) -> Result[Size]
   return error("no IHDR") if not starts?(head, 12, "IHDR")
 
-  ok(Size(width: try Binary.read_u32_be(head, 16), height: try Binary.read_u32_be(head, 20)))
+  ok(Size(width: try u32(head, 16, false), height: try u32(head, 20, false)))
 end
 
-def gif(head: Bytes) -> Result[Size]
-  ok(Size(width: try Binary.read_u16_le(head, 6), height: try Binary.read_u16_le(head, 8)))
-end
+def gif(head: Bytes) -> Result[Size] = ok(Size(width: try u16(head, 6, true), height: try u16(head, 8, true)))
 
 def webp(head: Bytes) -> Result[Size]
   if starts?(head, 12, "VP8 ")
     return error("no VP8 start code") if not starts_hex?(head, 23, VP8_START)
 
-    width = (try Binary.read_u16_le(head, 26)).bit_and(0x3fff)
-    return ok(Size(width: width, height: (try Binary.read_u16_le(head, 28)).bit_and(0x3fff)))
+    width = (try u16(head, 26, true)).bit_and(0x3fff)
+    return ok(Size(width: width, height: (try u16(head, 28, true)).bit_and(0x3fff)))
   end
 
   if starts?(head, 12, "VP8L")
-    return error("no VP8L signature") if try Binary.read_u8(head, 20) != 0x2f
+    return error("no VP8L signature") if try u8(head, 20) != 0x2f
 
-    bits = try Binary.read_u32_le(head, 21)
+    bits = try u32(head, 21, true)
     return ok(Size(width: 1 + bits.bit_and(0x3fff), height: 1 + bits.shift_right(14).bit_and(0x3fff)))
   end
 
@@ -85,8 +83,8 @@ def webp(head: Bytes) -> Result[Size]
 end
 
 def u24_le(head: Bytes, at: Int) -> Result[Int]
-  low = try Binary.read_u16_le(head, at)
-  ok(low + (try Binary.read_u8(head, at + 2)).shift_left(16))
+  low = try u16(head, at, true)
+  ok(low + (try u8(head, at + 2)).shift_left(16))
 end
 
 # The segments up to the first frame header (SOF0 to SOF15 but DHT, JPG and DAC), noting the EXIF orientation on
@@ -95,9 +93,9 @@ def jpeg(head: Bytes) -> Result[Size]
   at = 2
   turned = false
   while true
-    return error("no marker") if try Binary.read_u8(head, at) != 0xff
+    return error("no marker") if try u8(head, at) != 0xff
 
-    marker = try Binary.read_u8(head, at + 1)
+    marker = try u8(head, at + 1)
     if marker == 0xff
       at += 1
       next
@@ -105,7 +103,7 @@ def jpeg(head: Bytes) -> Result[Size]
 
     return error("no frame header before the scan") if marker == 0xda or marker == 0xd9
 
-    length = try Binary.read_u16_be(head, at + 2)
+    length = try u16(head, at + 2, false)
     return error("a segment shorter than its length") if length < 2
 
     if marker == 0xe1 and starts_hex?(head, at + 4, EXIF)
@@ -113,8 +111,8 @@ def jpeg(head: Bytes) -> Result[Size]
     end
 
     if marker >= 0xc0 and marker <= 0xcf and marker != 0xc4 and marker != 0xc8 and marker != 0xcc
-      height = try Binary.read_u16_be(head, at + 5)
-      width = try Binary.read_u16_be(head, at + 7)
+      height = try u16(head, at + 5, false)
+      width = try u16(head, at + 7, false)
       return ok(Size(width: height, height: width)) if turned
 
       return ok(Size(width: width, height: height))
@@ -141,14 +139,16 @@ def orientation(head: Bytes, tiff: Int) -> Result[Int]
   error("no orientation")
 end
 
-def u16(head: Bytes, at: Int, little: Bool) -> Result[Int]
-  return Binary.read_u16_le(head, at) if little
+def u8(head: Bytes, at: Int) -> Result[Int] = ok((try Binary.read_u8(head, at)).to_i)
 
-  Binary.read_u16_be(head, at)
+def u16(head: Bytes, at: Int, little: Bool) -> Result[Int]
+  return ok((try Binary.read_u16_le(head, at)).to_i) if little
+
+  ok((try Binary.read_u16_be(head, at)).to_i)
 end
 
 def u32(head: Bytes, at: Int, little: Bool) -> Result[Int]
-  return Binary.read_u32_le(head, at) if little
+  return ok((try Binary.read_u32_le(head, at)).to_i) if little
 
-  Binary.read_u32_be(head, at)
+  ok((try Binary.read_u32_be(head, at)).to_i)
 end

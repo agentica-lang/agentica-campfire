@@ -153,6 +153,36 @@ def body_is_file(ctx: BDD.Context, path: String) -> BDD.Context
   BDD.assert(ctx, same, "the body (#{reply.size} bytes) is not the file #{path}")
 end
 
+## A request of any method with its whole answer, on a connection of its own (`std/http` has no client of any
+## method since Agentica 0.40). The body of a POST, PUT or PATCH goes through `HTTP.upload`, which also returns the
+## answer of a server that refuses it before reading it all; `max_body_bytes` bounds that answer.
+def request(
+  method: String,
+  url: String,
+  body: Bytes,
+  headers: List[HTTP.Header],
+  max_body_bytes: Int,
+) -> Result[HTTP.Response]
+  options = HTTP.ClientOptions(max_body_bytes: max_body_bytes)
+  if not body.empty? and UPLOAD_METHODS.include?(method)
+    pieces: Channel[Bytes] = Channel.new(1)
+    try pieces.send(body, READ_MS)
+    return HTTP.upload(method, url, pieces, body.size, headers, options)
+  end
+
+  stream = try HTTP.open(method, url, body, headers, options)
+  received: List[Bytes] = []
+  while true
+    case stream.body.recv(READ_MS)
+      ok(piece) -> received = received.push(piece)
+      error(_) -> break
+    end
+  end
+
+  try Task.await(stream.done)
+  ok(HTTP.Response(status: stream.status, headers: stream.headers, body: Bytes.concat(received)))
+end
+
 private
 
 REPLY = "reply"
@@ -183,6 +213,8 @@ PIXEL_PNG = (
 )
 UPLOAD_BOUNDARY = "campfire-spec-boundary"
 CLIENT_MAX_BODY = 4_194_304
+READ_MS = 30_000
+UPLOAD_METHODS = ["POST", "PUT", "PATCH"]
 
 # `body` is the text of the body ("" for one that is not UTF-8), so `size`, `sha256` (hex) and `head` (the first
 # bytes in hex) say what a binary body is. `path` is what was asked for.
@@ -529,10 +561,7 @@ def perform_bytes(
   end
 
   # The bodies of the uploads are larger than the client's default of 1 MiB.
-  client = try HTTP.client(HTTP.ClientOptions(max_body_bytes: CLIENT_MAX_BODY))
-  response = HTTP.request(client, method, "http://127.0.0.1:#{port}#{path}", body, headers)
-  HTTP.close_client(client)
-  response
+  request(method, "http://127.0.0.1:#{port}#{path}", body, headers, CLIENT_MAX_BODY)
 end
 
 # A `Set-Cookie` with an empty value, or `Max-Age=0`, deletes the cookie, as a browser does.

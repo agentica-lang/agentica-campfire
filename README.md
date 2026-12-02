@@ -8,7 +8,7 @@ This project is licensed under MIT (see [LICENSE](LICENSE)). It is independent. 
 
 ## Run
 
-Needs [Agentica](https://github.com/agentica-lang/agentica) 0.35.0 or later on `PATH` to run the app and its tests, a C compiler (agentica-db builds its native SQLite driver on the first run) and Node 20 or later (`.nvmrc` says 22), which builds the stylesheet and the script: they are not in git.
+Needs [Agentica](https://github.com/agentica-lang/agentica) 0.40.0 or later on `PATH` to run the app and its tests, a C compiler (agentica-db builds its native SQLite driver on the first run) and Node 20 or later (`.nvmrc` says 22), which builds the stylesheet and the script: they are not in git.
 
 ```sh
 npm ci         # the asset tools (esbuild, Dart Sass), once

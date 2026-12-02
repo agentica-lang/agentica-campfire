@@ -5,13 +5,15 @@ name = "campfire"
 blank_line_after_end = true
 
 [dependencies]
-bond = { git = "https://github.com/agentica-lang/bond", tag = "0.15.0", override = true }
-db = { git = "https://github.com/agentica-lang/agentica-db", tag = "0.11.0", subdir = "src/db" }
-channels = { git = "https://github.com/agentica-lang/packages", tag = "bond-channels-0.6.2", subdir = "bond-channels" }
-jobs = { git = "https://github.com/agentica-lang/packages", tag = "jobs-0.2.0", subdir = "jobs" }
-s3 = { git = "https://github.com/agentica-lang/packages", tag = "s3-0.1.0", subdir = "s3" }
-smtp = { git = "https://github.com/agentica-lang/packages", tag = "smtp-0.2.0", subdir = "smtp" }
-password = { git = "https://github.com/agentica-lang/packages", tag = "password-0.1.0", subdir = "password" }
+bond = { git = "https://github.com/agentica-lang/bond", tag = "0.16.0", override = true }
+db = { git = "https://github.com/agentica-lang/agentica-db", tag = "0.13.0" }
+# agentica-db 0.13.0 asks for pool-0.1.3, which Agentica 0.40 cannot import (its pool.agc is not in src/).
+pool = { git = "https://github.com/agentica-lang/packages", tag = "pool-0.2.0", subdir = "pool", override = true }
+channels = { git = "https://github.com/agentica-lang/packages", tag = "bond-channels-0.7.0", subdir = "bond-channels" }
+jobs = { git = "https://github.com/agentica-lang/packages", tag = "jobs-0.4.0", subdir = "jobs" }
+s3 = { git = "https://github.com/agentica-lang/packages", tag = "s3-0.2.0", subdir = "s3" }
+smtp = { git = "https://github.com/agentica-lang/packages", tag = "smtp-0.3.0", subdir = "smtp" }
+password = { git = "https://github.com/agentica-lang/packages", tag = "password-0.2.0", subdir = "password" }
 
 # The system SQLite, for the version reader (`extern "sqlite3"` in src/campfire/repo/version_reader.agc).
 [native.sqlite3]

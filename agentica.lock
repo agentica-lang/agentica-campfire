@@ -3,63 +3,71 @@ version = 1
 [[package]]
 name = "bond"
 git = "https://github.com/agentica-lang/bond"
-tag = "0.15.0"
-commit = "42f37bd7156bd8249554af2d024d008d6d696718"
-hash = "sha256:6e7e4c6a56cf6781338bc541663db67d399e0b772d58530a8433faff4407eaa9"
+tag = "0.16.0"
+commit = "f82a3ab035cc16612161e88120b45bd0eae05fa7"
+hash = "sha256:e0410ea695009e06ee5af0f58f4db5515cc51e84f10d1eaccd8fb64d4a5a3ecf"
 override = true
 
 [[package]]
 name = "channels"
 git = "https://github.com/agentica-lang/packages"
 subdir = "bond-channels"
-tag = "bond-channels-0.6.2"
-commit = "1f83509c0697e4c63d4b7790b51bed56fbfa7f7a"
-hash = "sha256:45ecab629b8817a358ccdff369a8fb76687023bc36a8224b9f3edd35f2a67b42"
+tag = "bond-channels-0.7.0"
+commit = "7964476ffa2f504494240686158caa35a007a6d0"
+hash = "sha256:a972a746d950348c91f9d625b9727edaf147a5d2d74ce1484a7178aa2ddda9b9"
 
 [[package]]
 name = "db"
 git = "https://github.com/agentica-lang/agentica-db"
-subdir = "src/db"
-tag = "0.11.0"
-commit = "5a4d984d10ec51ad31373cbde3b69ec41a75259b"
-hash = "sha256:871967b55bb38d8863ef2d4675622277cf319057b6ca5392046d7af6e37f0b29"
+tag = "0.13.0"
+commit = "9d8febbf171e6b4a9e11dda46d462d63fcd75285"
+hash = "sha256:e22f4b7be3bef79c9875ca10b157e6e31dbce390ac7440f54a39a1db24755d9b"
 
 [[package]]
 name = "jobs"
 git = "https://github.com/agentica-lang/packages"
 subdir = "jobs"
-tag = "jobs-0.2.0"
-commit = "d2402f4a1c20904b3be3097e3da0eef5c5a4e4b1"
-hash = "sha256:0f8e8318e5d5cadd3180eaf9e4f6c9a422126cdc7e5b922fa04f211fb24e5332"
+tag = "jobs-0.4.0"
+commit = "9010c831ef86b0223f41bfd2a2458fdc1240b9d4"
+hash = "sha256:06a562a0b32cbb949e2f295d04c7afcb537ce4f6ef96abfdb7b7716f1f22c149"
 
 [[package]]
 name = "password"
 git = "https://github.com/agentica-lang/packages"
 subdir = "password"
-tag = "password-0.1.0"
-commit = "1fc388aa9687de3627ae0d972c8d1320a3e5483e"
-hash = "sha256:2b9f4829df5db8b6d8cfcc31cfb65230ac316a183ed84a847761fc51e165b226"
+tag = "password-0.2.0"
+commit = "a4e9000513b5054636e60f1e96807ba87f7a2378"
+hash = "sha256:28dbcb34ad984142ae70970b1d93b4ceab1e31af5f0b876b17ef357931e1aa60"
 
 [[package]]
 name = "pool"
 git = "https://github.com/agentica-lang/packages"
 subdir = "pool"
-tag = "pool-0.1.1"
-commit = "5aac32c3aee16b71effebb1125c9f6f265fde244"
-hash = "sha256:68ac2a47e1b6c762d524f793ad52c2f554f03d072892d30a2350e7212e635cdf"
+tag = "pool-0.2.0"
+commit = "1fb39f12b36d37cba1291404163113f37f66ee09"
+hash = "sha256:8bf56df7b7757c7084ae6a3deed4af1e0ba766c6cf748be287298a0ce09b62d3"
+override = true
 
 [[package]]
 name = "s3"
 git = "https://github.com/agentica-lang/packages"
 subdir = "s3"
-tag = "s3-0.1.0"
-commit = "c498ebb46434253506e7f7bbf4b775c6e44b0dea"
-hash = "sha256:92f735703853cb58fd8bc0868153a9db7f733ad109d706e09e596112ec6c0624"
+tag = "s3-0.2.0"
+commit = "866b217a4b1d6521e1a8cea13cea3e070592bc80"
+hash = "sha256:0732dd8e5a3e0909489ee48e97c7d8909b3233a87844c3bd935f7b014a12613a"
 
 [[package]]
 name = "smtp"
 git = "https://github.com/agentica-lang/packages"
 subdir = "smtp"
-tag = "smtp-0.2.0"
-commit = "df1a2da995ae17cefcab088855e99d0e7df28758"
-hash = "sha256:f3d2f7043faf27eaccdf60788c9527460d742d3b92523e72e760f7ece2c6a913"
+tag = "smtp-0.3.0"
+commit = "71ad03c84d970a37ef9f58479c0cd3f08429452a"
+hash = "sha256:aaab2fbceb3f5c535d97f4e6a8a7e8f1d79c25d6d0836d13005e3780ed7e7541"
+
+[[package]]
+name = "telemetry"
+git = "https://github.com/agentica-lang/packages"
+subdir = "telemetry"
+tag = "telemetry-0.2.0"
+commit = "1614d70ebe5cf4dc82eef883199d05668c8fa2e9"
+hash = "sha256:35d7c26534c4e8a6cd954062dbf1f48514452347726ef9d69d7701f39d24c705"
