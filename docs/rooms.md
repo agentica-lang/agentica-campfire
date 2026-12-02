@@ -362,7 +362,10 @@ Rails has a picture for bots). A token that does not verify, a user that does no
 is missing are all the same `404`. The route needs a sign-in. Nothing in the app uploads an avatar yet.
 What the database says (the initials, or the file and its type) is kept in the cache of whole pages for one version of
 the database, so any commit, such as a new or a removed picture, makes the next request ask again; a repeat takes no
-connection of the pool. The file is read each time, so a file that has gone from the disk is still a `404`.
+connection of the pool. The bytes of a file of up to 64 KiB are kept in memory for that version too (8 MiB in all), so a
+repeat reads nothing from the disk; a file that goes from the disk while the database still names it is sent until the
+next commit, then it is a `404`. A request with `Range`, `If-Range`, or `If-Modified-Since` without `If-None-Match`, is
+answered from the disk.
 
 ## Assets
 

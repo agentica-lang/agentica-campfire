@@ -53,6 +53,7 @@ def steps() -> List[BDD.Step]
     BDD.step("I remember the answer", &remember_answer),
     BDD.step("the answer is the one that I remembered", &answer_is_remembered),
     BDD.step("the answer is not the one that I remembered", &answer_is_not_remembered),
+    BDD.step("the answer and its headers are the ones that I remembered", &answer_and_headers_are_remembered),
     BDD.step("the request header {string} is the header {string} of the answer", &send_header_of_answer),
     BDD.step("I remember the messages of the page", &remember_thread),
     BDD.step("the messages of the page are the ones that I remembered", &thread_is_remembered),
@@ -654,6 +655,19 @@ def answer_is_remembered(ctx: BDD.Context, args: List[String]) -> BDD.Context
   before = JSON.decode(BDD.get(ctx, REMEMBERED).unwrap!, Reply).unwrap!
   now = last_reply(ctx)
   BDD.assert(ctx, before.status == now.status and before.body == now.body, "the answers differ: #{now.body}")
+end
+
+# The same status, bytes and headers, but the `Date`, which the server writes for each answer: a file that is kept in
+# memory must answer as the one read from the disk.
+def answer_and_headers_are_remembered(ctx: BDD.Context, args: List[String]) -> BDD.Context
+  before = JSON.decode(BDD.get(ctx, REMEMBERED).unwrap!, Reply).unwrap!
+  now = last_reply(ctx)
+  ctx = BDD.assert(ctx, before.status == now.status and before.sha256 == now.sha256, "the answers differ")
+  BDD.assert(
+    ctx,
+    before.headers.delete("date") == now.headers.delete("date"),
+    "#{now.headers} is not #{before.headers}",
+  )
 end
 
 # A page that is made again draws a new id for its form, so a page that was kept and one that was made differ.
