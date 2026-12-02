@@ -64,7 +64,8 @@ COPY --from=assets /app/src/campfire_web/asset_names.agc /app/src/campfire_web/i
 RUN /opt/agentica/bin/agentica compile campfire.agc -o campfire.agcb \
  && test "$(find "$XDG_CACHE_HOME/agentica/pkg/native-build" -name libdb_sqlite.so | wc -l)" = 1 \
  && grep -aq "$XDG_CACHE_HOME/agentica/pkg/native-build/.*/libdb_sqlite.so" campfire.agcb \
- && chmod -R a+rX "$XDG_CACHE_HOME/agentica/pkg/native-build"
+ && grep -aq "$XDG_CACHE_HOME/agentica/pkg/native-prebuilt/.*/library.so" campfire.agcb \
+ && chmod -R a+rX "$XDG_CACHE_HOME/agentica/pkg/native-build" "$XDG_CACHE_HOME/agentica/pkg/native-prebuilt"
 # The icons of the installable app (tracked), then the built stylesheet, script and logos of stage 1: the image needs no Node.
 COPY public ./public
 COPY --from=assets /app/public/assets ./public/assets
@@ -91,6 +92,8 @@ COPY --from=build /app /app
 # Only the native libraries of the package cache, at the path that the program looks them up in. `native` makes a
 # missing library an error of `open` instead of a quiet fall back to the FFI driver.
 COPY --from=build /opt/agentica-cache/agentica/pkg/native-build /opt/agentica-cache/agentica/pkg/native-build
+# The passkeys (webauthn) are a prebuilt library that `agentica install` downloaded, kept in a folder of its own.
+COPY --from=build /opt/agentica-cache/agentica/pkg/native-prebuilt /opt/agentica-cache/agentica/pkg/native-prebuilt
 # XDG_CACHE_HOME must equal the value of stage 1: the bytecode holds the absolute path of the library.
 ENV XDG_CACHE_HOME=/opt/agentica-cache AGENTICA_DB_SQLITE_DRIVER=native
 # The garbage collector starts with a 32 MB heap: from the default one it collects every few requests, and the pauses

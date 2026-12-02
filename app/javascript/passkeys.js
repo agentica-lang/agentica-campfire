@@ -1,0 +1,120 @@
+/* Passkeys (WebAuthn) with navigator.credentials. The server sends the options as JSON with the binary fields in
+   base64url, and takes the credential back the same way; this file turns them into ArrayBuffers and back. The form
+   that adds a passkey (the profile, #passkey-new) is hidden in the page and shown only where the browser has
+   WebAuthn: it cannot work without this file. */
+export function startPasskeys() {
+  "use strict";
+
+  if (!window.PublicKeyCredential || !navigator.credentials || !window.fetch || !window.URLSearchParams) {
+    return;
+  }
+
+  startAdding(document.getElementById("passkey-new"));
+}
+
+function startAdding(form) {
+  if (!form) {
+    return;
+  }
+
+  var status = form.querySelector("[aria-live]");
+  var busy = false;
+  form.hidden = false;
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (busy) {
+      return;
+    }
+    busy = true;
+    say(status, "");
+    var body = new URLSearchParams(new FormData(form));
+    post(form.action, body, "application/x-www-form-urlencoded")
+      .then(function (options) {
+        return navigator.credentials.create(creationOptions(options));
+      })
+      .then(function (credential) {
+        return post(form.dataset.finish, JSON.stringify(credentialJSON(credential)), "application/json");
+      })
+      .then(function (answer) {
+        window.location.assign(answer.location);
+      })
+      .catch(function (error) {
+        busy = false;
+        say(status, error.message || "The passkey was not added.");
+      });
+  });
+}
+
+// Posts `body` and gives the JSON of a 2xx answer; any other answer is an error with the message of its JSON.
+function post(url, body, type) {
+  return fetch(url, {
+    method: "POST",
+    body: body,
+    headers: { "Content-Type": type, Accept: "application/json" },
+    credentials: "same-origin",
+  }).then(function (response) {
+    return response.json().then(
+      function (json) {
+        if (!response.ok) {
+          throw new Error(json.error || "The request failed.");
+        }
+        return json;
+      },
+      function () {
+        throw new Error("The request failed.");
+      },
+    );
+  });
+}
+
+function say(node, text) {
+  if (node) {
+    node.textContent = text;
+  }
+}
+
+function creationOptions(json) {
+  var key = json.publicKey;
+  key.challenge = bytes(key.challenge);
+  key.user.id = bytes(key.user.id);
+  (key.excludeCredentials || []).forEach(function (one) {
+    one.id = bytes(one.id);
+  });
+  return { publicKey: key };
+}
+
+function credentialJSON(credential) {
+  var response = credential.response;
+  var json = {
+    id: credential.id,
+    rawId: text(credential.rawId),
+    type: credential.type,
+    response: { clientDataJSON: text(response.clientDataJSON) },
+    extensions: credential.getClientExtensionResults ? credential.getClientExtensionResults() : {},
+  };
+  if (response.attestationObject) {
+    json.response.attestationObject = text(response.attestationObject);
+  }
+  return json;
+}
+
+// base64url to bytes, and back.
+function bytes(base64url) {
+  var base64 = base64url.replace(/-/g, "+").replace(/_/g, "/");
+  var binary = atob(base64 + "===".slice((base64.length + 3) % 4));
+  var out = new Uint8Array(binary.length);
+  for (var i = 0; i < binary.length; i++) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out.buffer;
+}
+
+function text(buffer) {
+  var view = new Uint8Array(buffer);
+  var binary = "";
+  for (var i = 0; i < view.length; i++) {
+    binary += String.fromCharCode(view[i]);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}

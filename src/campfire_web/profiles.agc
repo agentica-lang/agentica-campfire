@@ -17,6 +17,8 @@ import AuthWeb from "auth"
 import AvatarsWeb from "avatars"
 import Database from "../campfire/repo/database"
 import Password from "pkg/password/password"
+import Passkeys from "../campfire/passkeys"
+import PasskeysWeb from "passkeys"
 import Profiles from "../campfire/profiles"
 import Rooms from "../campfire/rooms"
 import RoomsWeb from "rooms"
@@ -27,7 +29,8 @@ import {Config} from "../campfire/config"
 
 ## Adds the routes of the user page and of the profile to `app`. `slots` is the bound on hashing that the sign-in
 ## shares, and `key` is `SignedId.key` of the `SECRET_KEY_BASE`, `none` without one (no page then shows a picture). A
-## new password ends the other sessions of the person, and `hub` their sockets.
+## new password ends the other sessions of the person, and `hub` their sockets. `attempts` counts the tries of the
+## current password of each person, which adding a passkey counts in too (`PasskeysWeb`).
 def add(
   app: Bond.App,
   config: Config,
@@ -35,8 +38,9 @@ def add(
   slots: ATS[String, Int],
   key: Optional[Bytes],
   hub: Channels.Hub,
+  attempts: ATS[String, Int],
 ) -> Bond.App
-  env = Env(config: config, pool: pool, slots: slots, attempts: RateLimit.new(), key: key, hub: hub)
+  env = Env(config: config, pool: pool, slots: slots, attempts: attempts, key: key, hub: hub)
   on_get_user = Blocks.handler do |conn| show_user(conn, env) end
   on_get_profile = Blocks.handler do |conn| show_profile(conn, env) end
   on_post_profile = Blocks.handler do |conn| post_profile(conn, env) end
@@ -62,9 +66,6 @@ FIELD_EMAIL = "user[email_address]"
 FIELD_PASSWORD = "user[password]"
 FIELD_BIO = "user[bio]"
 FIELD_CHALLENGE = "user[password_challenge]"
-# A person may try their current password this many times in this long (Rails' `rate_limit` of the sign-in).
-CHALLENGE_ATTEMPTS = 10
-CHALLENGE_WINDOW_MS = 180_000
 TOO_MANY = "Too many attempts, try again later"
 # The `:id` that the links use for the person who is signed in.
 ME = "me"
@@ -143,16 +144,16 @@ def user_of(conn: Bond.Conn, db: Db.Connection, person: Auth.User, key: Optional
 end
 
 def show_profile(conn: Bond.Conn, env: Env) -> Result[Bond.Conn]
-  answer = try Database.with_connection(env.pool) do |db| profile_answer(conn, db, env.key) end
+  answer = try Database.with_connection(env.pool) do |db| profile_answer(conn, db, env) end
   ok(respond(conn, answer))
 end
 
-def profile_answer(conn: Bond.Conn, db: Db.Connection, key: Optional[Bytes]) -> Result[Answer]
+def profile_answer(conn: Bond.Conn, db: Db.Connection, env: Env) -> Result[Answer]
   user = try AuthWeb.assigned_user(conn)
   case user
     none -> ok(Answer.SignedOut)
     some(person) if not own?(conn, person) -> ok(Answer.NotFound)
-    some(person) -> ok(Answer.Page(200, try profile_form(db, person, key, none, "")))
+    some(person) -> ok(Answer.Page(200, try profile_form(db, env, person, none, "")))
   end
 end
 
@@ -243,7 +244,14 @@ def new_digest(conn: Bond.Conn, env: Env, person: Auth.User, form: Form) -> Resu
   password = form.password.unwrap_or("")
   return ok(Hashed.Digest(none)) if password.empty?
 
-  wait = RateLimit.hit(env.attempts, "user:#{person.id}", Time.monotonic_ms(), CHALLENGE_ATTEMPTS, CHALLENGE_WINDOW_MS)
+  wait = RateLimit.hit(
+    env.attempts,
+    "user:#{person.id}",
+    Time.monotonic_ms(),
+    PasskeysWeb.CHALLENGE_ATTEMPTS,
+    PasskeysWeb.CHALLENGE_WINDOW_MS,
+  )
+
   return ok(Hashed.Refused(Answer.Limited(try refusal(env, person, form, TOO_MANY), wait))) if wait > 0
 
   if not Slots.take?(env.slots, AuthWeb.MAX_HASHES)
@@ -309,16 +317,11 @@ end
 
 # The profile page again for a refused save, with what the person typed (the passwords are never put back).
 def refusal(env: Env, person: Auth.User, form: Form, note: String) -> Result[String]
-  Database.with_connection(env.pool) do |db| profile_form(db, person, env.key, some(form), note) end
+  Database.with_connection(env.pool) do |db| profile_form(db, env, person, some(form), note) end
 end
 
-def profile_form(
-  db: Db.Connection,
-  person: Auth.User,
-  key: Optional[Bytes],
-  typed: Optional[Form],
-  note: String,
-) -> Result[String]
+def profile_form(db: Db.Connection, env: Env, person: Auth.User, typed: Optional[Form], note: String) -> Result[String]
+  key = env.key
   found = try Profiles.find(db, person.id)
   stored = found.unwrap!
   shown = stored
@@ -337,6 +340,11 @@ def profile_form(
 
   rooms = try Rooms.memberships(db, person.id)
   removable = try Avatars.attached?(db, person.id)
+  passkeys: Optional[List[Passkeys.Listed]] = none
+  if PasskeysWeb.relying_party(env.config).some?
+    passkeys = some(try Passkeys.list(db, person.id))
+  end
+
   ok(
     Views.profile_page(
       try RoomsWeb.sidebar_of(db, person),
@@ -345,6 +353,7 @@ def profile_form(
       AvatarsWeb.link(key, person.id, shown.updated_at),
       removable,
       note,
+      passkeys,
     ),
   )
 end

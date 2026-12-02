@@ -121,6 +121,33 @@ At most two passwords are hashed at the same time (each scrypt takes about a sec
 bcrypt check counts as one too). A sign-in, first-run, join or reset form that arrives while both slots
 are busy is answered `503` with `Retry-After`.
 
+## Passkeys
+
+A person can add passkeys (WebAuthn) from their profile, as a second way to sign in: the password stays,
+and the reset by email stays the way back in. The ceremonies are the
+[webauthn](https://www.agentica-lang.com/packages/webauthn/) package (`webauthn-0.3.0`, over the Rust crate
+`webauthn-rs`). Passkeys are on when `CAMPFIRE_BASE_URL` is set and its host is a domain name: the relying
+party id is that host and the only origin that is taken is that address, so a credential made for another
+site, another port or another scheme is refused. Without it the routes are not there (`404`) and the
+profile shows nothing of them. Behind a proxy, set it to the address that browsers use
+(`https://campfire.example.com`).
+
+- Adding one needs the current password, counted with the tries of the profile (10 in 3 minutes per
+  person) and checked in a hashing slot. The authenticator is asked for a resident key (a discoverable
+  credential, so a sign-in needs no email) and for user verification; the package refuses a credential
+  without user verification.
+- The state of a ceremony is a row of `passkey_challenges`, bound to the session that started it by a
+  SHA-256 of the session token. The finish deletes the row as it reads it, so a challenge works once and
+  only for that session, and it works for 5 minutes. A new start of the same session replaces the old one.
+- A stored passkey is the JSON of the package (public key, signature counter) with its credential id,
+  which is unique: a registration that brings an id that is stored already, anybody's, is refused. The
+  user handle is a random UUID per person, the same for each of their passkeys, so it says nothing of the
+  person. A person sees and deletes only their own passkeys; another person's are a `404`.
+- Deactivating or banning a person, and a password reset, delete their passkeys and challenges: a
+  passkey added by someone who had the password does not outlive the reset, and a registration whose
+  session a reset ended adds nothing. A password change on the profile ends the other sessions but keeps
+  the passkeys, which the profile lists and deletes.
+
 ## Which pages need a sign-in
 
 Every page does, except the sign-in, first-run and password-reset pages, `/health`, `/up`,

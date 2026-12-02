@@ -6,6 +6,7 @@
 
 import Db from "pkg/db/db"
 import Accounts from "accounts"
+import Passkeys from "passkeys"
 import Rooms from "rooms"
 import Rails from "repo/rails"
 import {int_of, text_of} from "repo/rows"
@@ -105,6 +106,7 @@ def ban_in(tx: Db.Connection, actor_id: Int, user_id: Int) -> Result[Accounts.Ch
 
   try Db.execute(tx, "delete from sessions where user_id = ?", [id])
   try Db.execute(tx, "delete from password_resets where user_id = ?", [id])
+  try Passkeys.forget(tx, user_id)
   try Db.execute(tx, "update users set status = #{Rails.BANNED}, updated_at = #{NOW} where id = ?", [id])
   ok(Accounts.Change.Changed)
 end

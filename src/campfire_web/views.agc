@@ -9,6 +9,7 @@ import Autolink from "../campfire/autolink"
 import Boosts from "../campfire/boosts"
 import Bots from "../campfire/bots"
 import Mentions from "../campfire/mentions"
+import Passkeys from "../campfire/passkeys"
 import Profiles from "../campfire/profiles"
 import QrCode from "../campfire/qr_code"
 import Rails from "../campfire/repo/rails"
@@ -1203,7 +1204,8 @@ end
 ## `_method` field, and the rooms they are in, the shared ones first and then the direct messages, each with the link to
 ## its sidebar setting when it has one. `typed` is the form as it was sent, for a refused save, and `note` says why. The
 ## picture cannot be changed to another yet: `avatar` is shown, with a button that takes it away when `removable` (it
-## has one stored).
+## has one stored). `passkeys` are the person's, with a button that deletes each and the form that adds one, which the
+## script shows (it cannot work without it); `none` when passkeys are off, which leaves the part out.
 def profile_page(
   sidebar: String,
   profile: Profiles.Detail,
@@ -1211,9 +1213,11 @@ def profile_page(
   avatar: String,
   removable: Bool,
   note: String,
+  passkeys: Optional[List[Passkeys.Listed]] = none,
 ) -> String
   shared = rooms.select do |room| room.room_type != Rooms.DIRECT end
   direct = rooms.select do |room| room.room_type == Rooms.DIRECT end
+  keys = passkeys.unwrap_or([])
   body = <<~EAG
     <%@ escape &Bond.escape %>
     <%== sidebar %>
@@ -1261,6 +1265,32 @@ def profile_page(
         <p><button type="submit" class="quiet">Make a sign-in link</button>
           <span class="hint">It works once, for 15 minutes.</span></p>
       </form>
+    <% if passkeys.some? %>
+      <h2>Passkeys</h2>
+      <p class="hint">Sign in with the screen lock of a device instead of your password.</p>
+      <ul class="people">
+    <% for key in keys %>
+        <li><span class="name"><%= key.name %></span> <span class="meta">added <%= key.created_at.slice(0, 10) %></span>
+          <form method="post" action="<%= Routes.passkey_path(key.id) %>">
+            <input name="_method" type="hidden" value="<%= Routes.METHOD_DELETE %>">
+            <button type="submit" class="danger">Delete</button>
+          </form></li>
+    <% end %>
+      </ul>
+      <form id="passkey-new" method="post" action="<%= Routes.passkey_options_path() %>"
+        data-finish="<%= Routes.passkeys_path() %>" hidden>
+        <p>
+          <label>Name of the passkey
+            <input name="name" type="text" maxlength="<%= Passkeys.MAX_NAME_LENGTH %>" required></label>
+        </p>
+        <p>
+          <label>Current password
+            <input name="password_challenge" type="password" autocomplete="current-password" maxlength="72"
+              required></label>
+        </p>
+        <p><button type="submit">Add a passkey</button> <span class="hint" aria-live="polite"></span></p>
+      </form>
+    <% end %>
       <h2>Your rooms</h2>
       <ul class="memberships">
     <% for room in shared %>
@@ -1273,7 +1303,7 @@ def profile_page(
       </ul>
     </main>
   EAG
-  layout("Your profile", body)
+  live_layout("Your profile", body)
 end
 
 ## The people page, around the `sidebar`. Everybody sees the names. For an administrator (`admin`) it also has the emails,

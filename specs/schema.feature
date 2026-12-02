@@ -2,8 +2,9 @@ Feature: The schema
   The tables of the app are the tables of a Rails Campfire as Rails writes them (`db/schema.rb` of basecamp/once-campfire
   at 90b3300): the same columns, types, indexes and keys, so a database that Rails made is the same schema. Role 0 is a
   member, 1 an administrator and 2 a bot; status 0 is active, 1 deactivated and 2 banned; `rooms.type` is `Rooms::Open`,
-  `Rooms::Closed` or `Rooms::Direct`. The one table that Rails has not is `password_resets`. The keys are Rails' own:
-  they refuse a row without its parent and a delete of a parent that still has rows, and there is no cascade.
+  `Rooms::Closed` or `Rooms::Direct`. The tables that Rails has not are `password_resets`, `passkeys` and
+  `passkey_challenges`. The keys are Rails' own: they refuse a row without its parent and a delete of a parent that
+  still has rows, and there is no cascade.
 
   Background:
     Given an empty database
@@ -14,7 +15,7 @@ Feature: The schema
   Scenario: The tables that Rails has are the tables that Rails makes
     Given a copy of the database made by Rails is next to it
     Then "accounts, users, sessions, rooms, memberships, messages, action_text_rich_texts, boosts, message_search_index, active_storage_blobs, active_storage_attachments, active_storage_variant_records, webhooks, bans, searches, push_subscriptions" are as Rails made them
-    And the tables are those of Rails and "password_resets, agentica_schema_migrations"
+    And the tables are those of Rails and "password_resets, passkeys, passkey_challenges, agentica_schema_migrations"
 
   Scenario: The search index is its own table and nothing writes it for the app
     Then the query "select count(*) from sqlite_master where type = 'trigger'" gives 0
@@ -51,6 +52,7 @@ Feature: The schema
       | 13 | 10106ef431781b119188ec9553153438ef7847fa9e477c59c365dd39152a5c8d |
       | 14 | 4e4e944d4e68db77814cb12278b2afd959bffa97318232af2f69cf01837495fe |
       | 15 | cc6d04cf16130392f1b926844315eaa996992a19a3f136cc6101563328d33cc1 |
+      | 16 | 42c128cdf820f54596137c4ee8b4a8e0ced9f77fa399aeb0151d6a327306f70c |
 
   Scenario Outline: The database refuses a row that breaks a rule
     Given I run the sql "insert into memberships (room_id, user_id, created_at, updated_at) values (1, 1, '2026-03-01 09:00:00.000000', '2026-03-01 09:00:00.000000')"

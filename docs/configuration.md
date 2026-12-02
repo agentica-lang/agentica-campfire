@@ -34,7 +34,7 @@ start-up with a message that names the variable.
 | `CAMPFIRE_S3_ADDRESSING` | `path` | `path` (`https://host/bucket/key`, which every server takes) or `virtual` (`https://bucket.host/key`, which AWS S3 prefers). |
 | `CAMPFIRE_S3_KEY_PREFIX` | empty | Put before the key of every object, to share a bucket. No leading `/`. |
 | `CAMPFIRE_ASSETS_DIR` | `public/assets` | The folder served under `/assets/` (the stylesheet). It must be a folder, or start-up stops. A relative path is from where the program runs. |
-| `CAMPFIRE_BASE_URL` | unset | Public address: a scheme, a host and maybe a port, no path (`https://campfire.example.com`). Required with `CAMPFIRE_SMTP_URL`. The join link starts with it. |
+| `CAMPFIRE_BASE_URL` | unset | Public address: a scheme, a host and maybe a port, no path (`https://campfire.example.com`). Required with `CAMPFIRE_SMTP_URL`. The join link starts with it. It also turns passkeys on: their relying party is its host, which must be a domain name, not an IP address ([security.md](security.md#passkeys)). |
 | `CAMPFIRE_SMTP_URL` | unset (no email) | How to send email. See [mail.md](mail.md). |
 | `CAMPFIRE_SMTP_FROM` | `Campfire <campfire@HOST>` | The sender, for the host of the base url. |
 | `CAMPFIRE_SMTP_HOSTNAME` | the host of the base url | The name that EHLO says. A base url with an IPv6 address needs this and `CAMPFIRE_SMTP_FROM`. |

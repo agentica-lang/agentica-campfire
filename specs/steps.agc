@@ -7,9 +7,11 @@ import BDD from "std/bdd"
 import Db from "pkg/db/db"
 import Migrate from "pkg/db/migrate"
 import Sqlite from "pkg/db/sqlite"
+import Webauthn from "pkg/webauthn/webauthn"
 import CableSteps from "cable_steps"
 import HttpSteps from "http_steps"
 import MailSteps from "mail_steps"
+import PasskeySteps from "passkey_steps"
 import S3Steps from "s3_steps"
 import WebhookSteps from "webhook_steps"
 import DataDir from "../src/campfire/data_dir"
@@ -153,6 +155,7 @@ def main() -> Void
     BDD.step("the query {string} gives {int} within {int} milliseconds", &query_gives_within),
     BDD.step("{string} asks Rooms to delete the room {int} while a message is posted in between", &ask_delete_between),
     BDD.step("{string} takes the room {int} away and deletes {int} of its messages", &ask_delete_some),
+    BDD.step("the passkey of user {int} is the credential of my authenticator", &passkey_is_mine),
   ]
 
   BDD.run(
@@ -160,8 +163,25 @@ def main() -> Void
       .concat(MailSteps.steps())
       .concat(S3Steps.steps())
       .concat(CableSteps.steps())
-      .concat(WebhookSteps.steps()),
+      .concat(WebhookSteps.steps())
+      .concat(PasskeySteps.steps()),
   )
+end
+
+# The stored passkey reads back as the credential that the authenticator made: the JSON that the app wrote names the
+# credential id of its column, which is the authenticator's.
+def passkey_is_mine(ctx: BDD.Context, args: List[String]) -> BDD.Context
+  rows = with_database(ctx) do |conn|
+    Db.query(conn, "select credential_id, passkey from passkeys where user_id = ?", [Db.Value.Int(args[0].to_i!)])
+  end
+
+  found = rows.unwrap!
+  return BDD.assert(ctx, false, "user #{args[0]} has #{found.size} passkeys") if found.size != 1
+
+  column = value_text(found[0].get("credential_id", Db.Value.Null))
+  stored = Webauthn.credential_id(value_text(found[0].get("passkey", Db.Value.Null))).unwrap!
+  mine = PasskeySteps.credential_id(ctx)
+  BDD.assert(ctx, column == mine and stored == mine, "stored #{column} and #{stored}, made #{mine}")
 end
 
 def start_on_file(ctx: BDD.Context, args: List[String]) -> BDD.Context

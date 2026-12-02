@@ -8,6 +8,7 @@ import Db from "pkg/db/db"
 import Password from "pkg/password/password"
 import Accounts from "accounts"
 import Credentials from "credentials"
+import Passkeys from "passkeys"
 import Rooms from "rooms"
 import Rails from "repo/rails"
 import {int_of, text_of} from "repo/rows"
@@ -499,6 +500,7 @@ def finish_reset(
 
   try Db.execute(tx, "delete from sessions where user_id = ?", [Db.Value.Int(user_id)])
   try Db.execute(tx, "delete from password_resets where user_id = ? and used_at is null", [Db.Value.Int(user_id)])
+  try Passkeys.forget(tx, user_id)
   try insert_session(tx, user_id, session, client)
   ok(some(user_id))
 end

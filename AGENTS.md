@@ -21,7 +21,9 @@ src/campfire/   the domain: it knows nothing about HTTP or Bond
                 SQL), bans.agc (ban and unban, the check of an address, over SQL), boosts.agc (the reactions under a message,
                 over SQL),
                 auth.agc
-                (first run, the join link, sign in, sign out and password reset, over SQL), rooms.agc (open,
+                (first run, the join link, sign in, sign out and password reset, over SQL), passkeys.agc (the passkeys
+                of a person over the `webauthn` package: the relying party of `CAMPFIRE_BASE_URL`, the ceremonies with
+                their challenge rows, list and removal, over SQL), rooms.agc (open,
                 closed and direct rooms, memberships and messages over SQL), presence.agc (who is connected to which room,
                 in memory), searches.agc (the words of a query, the
                 FTS5 search of messages, the recent searches), blobs.agc (the blobs of Active Storage: keys, files, deletion, the sweep of uploads that no message holds),
@@ -50,7 +52,8 @@ src/campfire_web/    HTTP, on Bond: app.agc (start: database, pool, then server)
                 posts), boosts.agc (the boosts of a message: list, new, add, remove), bot_messages.agc (the messages API of the
                 bots, by key, boosts included), webhooks.agc (the posts of new messages to the webhooks of the bots, and their
                 replies), autocompletable.agc (`/autocompletable/users`: the people a mention may name), profiles.agc
-                (the user page and the profile),
+                (the user page and the profile), passkeys.agc (adding a passkey from the profile: the JSON start and
+                finish that the script calls, and the removal),
                 rooms.agc (the routes
                 and forms of rooms), room_deletion.agc (the task that deletes a deleted room's messages),
                 content_removal.agc (the task that takes a banned person's messages away), message_cache.agc
@@ -64,7 +67,8 @@ src/campfire_web/    HTTP, on Bond: app.agc (start: database, pool, then server)
                 broadcasts of the routes, on bond-channels)
 Dockerfile, docker/entrypoint.sh, docker-compose.yml   the image of the benchmark (`docs/docker.md`): the Rails-style environment to `CAMPFIRE_*`
 app/            the sources of the assets: `assets/images/` (the two logos, WebP), `assets/stylesheets/` (SCSS, `application.scss` only does `@use`; settings, base, layout,
-                components, utilities) and `javascript/` (ES modules, `application.js` the entry)
+                components, utilities) and `javascript/` (ES modules, `application.js` the entry; `passkeys.js` the
+                calls of `navigator.credentials`)
 tools/assets.mjs  `make assets`: Dart Sass and esbuild, the fingerprinted files, `src/campfire_web/asset_names.agc` and `src/campfire_web/icons.agc` (the inline SVG of the Lucide icons that `ICONS` names)
 vendor/         third-party files that the build reads: `lucide/` (the icons of Lucide 1.72.0, ISC, with its LICENSE; `vendor/README.md` has the source and the integrity)
 public/assets/  the built, fingerprinted stylesheet, script and logos (composer, keys, reply, live updates, scroll paging and keeping, local time), not tracked by git (`make assets` and the Docker build make them; `app-icon*.png` are sources and are tracked); served under `/assets/` (`CAMPFIRE_ASSETS_DIR`)
@@ -73,7 +77,9 @@ specs/          BDD: *.feature, steps.agc (the app and the database), http_steps
                 cookies), cable_steps.agc (WebSocket clients of `/cable` through
                 fixtures/ws_client/cable_client.agc, a program of websocket-client with a manifest of its own, so the
                 app does not depend on it: a step cannot leave a reader task running), webhook_steps.agc
-                (fixtures/webhook_peer.py, a Python webhook of a bot that writes down each post), mail_steps.agc (the
+                (fixtures/webhook_peer.py, a Python webhook of a bot that writes down each post), passkey_steps.agc (a
+                software authenticator, fixtures/authenticator.agc, a copy of the one of the `webauthn` package's specs,
+                that answers the passkey options of the app), mail_steps.agc (the
                 peer as the mail server of the app: reads its email, follows the link), fixtures/server.agc (the app,
                 from the environment that the steps set), fixtures/smtp_peer.agc (a hermetic, plain SMTP server that
                 writes down the dialogue; the SMTP client has its own specs in the `smtp` package),
@@ -84,7 +90,7 @@ tools/          keys_check.js and room_check.js: the by-hand browser checks of t
 bench/          run.sh runs basecamp/once-campfire-verification on the app in a Debian container (README.md there);
                 harness.patch is the local patch of the harness (agentica among its apps)
 docs/           what the app does, one file per topic; plan.md is the plan and the phases
-agentica.toml   the manifest; Bond, agentica-db, bond-channels, jobs, s3, smtp and password are pinned by tag (`pool` comes with `db`), agentica.lock has their hashes
+agentica.toml   the manifest; Bond, agentica-db, bond-channels, jobs, s3, smtp, password and webauthn are pinned by tag (`pool` comes with `db`), agentica.lock has their hashes
 ```
 
 ## Commands
@@ -93,10 +99,10 @@ agentica.toml   the manifest; Bond, agentica-db, bond-channels, jobs, s3, smtp a
   `make check`, `make test` and `make run` build the assets first (`make assets`). `make fmt-check`.
 - `make run` needs `CAMPFIRE_SESSION_SECRET` (32 bytes or more, from the environment, never committed; the
   specs draw their own).
-- Agentica 0.40.0 or later (Bond 0.16.1, bond-channels 0.7.0, jobs 0.4.0, s3 0.2.0, smtp 0.3.0, password 0.2.0 and pool 0.2.0 keep their modules in `src/`, which 0.40.0 reads; `private`, the nested builtin names, `Error` records, `Time.DateTime`; a C compiler for the native SQLite driver of agentica-db, built into the package cache on the first run; `make test` runs `agentica test --jobs $(JOBS)`, 4 files at once by default). CI pins it
+- Agentica 0.40.0 or later (Bond 0.16.1, bond-channels 0.7.0, jobs 0.4.0, s3 0.2.0, smtp 0.3.0, password 0.2.0, webauthn 0.3.0 and pool 0.2.0 keep their modules in `src/`, which 0.40.0 reads; webauthn is a prebuilt native module that `agentica install` downloads into the package cache (`pkg/native-prebuilt`, which the Dockerfile copies with `native-build`); `private`, the nested builtin names, `Error` records, `Time.DateTime`; a C compiler for the native SQLite driver of agentica-db, built into the package cache on the first run; `make test` runs `agentica test --jobs $(JOBS)`, 4 files at once by default). CI pins it
   with its sha256 (the `version` and `sha256` inputs of `agentica-lang/setup-agentica` in `.github/workflows/ci.yml`;
   bump the `AGENTICA_VERSION` and `AGENTICA_SHA256` ARGs of the `Dockerfile` with them).
-- To move Bond, agentica-db, bond-channels, jobs, s3, smtp or password: change `tag` in `agentica.toml` and run `agentica update bond` (or `db`, `channels`, `jobs`, `s3`, `smtp`, `password`), commit the lock.
+- To move Bond, agentica-db, bond-channels, jobs, s3, smtp, password or webauthn: change `tag` in `agentica.toml` and run `agentica update bond` (or `db`, `channels`, `jobs`, `s3`, `smtp`, `password`, `webauthn`), commit the lock.
   Keep Bond's tag the one that bond-channels asks for; if they differ, `override = true` on `bond` forces the tag. `pool` comes with agentica-db
   (0.14.0 asks for pool-0.2.0, which Agentica 0.40 reads); the app does not import it.
   A new dependency is `agentica add NAME URL --tag TAG`.
@@ -119,10 +125,10 @@ agentica.toml   the manifest; Bond, agentica-db, bond-channels, jobs, s3, smtp a
 - `agentica.toml` has `blank_line_after_end = true`: every bare `end` is followed by an empty line.
 - The schema is the Rails one (`db/schema.rb` of basecamp/once-campfire at 90b3300): every table that Rails has is made
   as Rails writes it, column names, types, indexes and keys included (migrations 1 to 14), and `specs/schema.feature`
-  compares them with a database that Rails made (`specs/fixtures/rails/`), the virtual FTS5 table too. The one table of
-  the app that Rails has not, `password_resets`, is the last migration; it lives in the list so that a database the app
-  makes has it in its history, and `Migrations.extensions()` hands the same `if not exists` statements to a database
-  that Rails made. Keys are Rails': no cascade, and no key where Rails has none (`memberships`, `rooms.creator_id`).
+  compares them with a database that Rails made (`specs/fixtures/rails/`), the virtual FTS5 table too. The tables of
+  the app that Rails has not, `password_resets` (15) and `passkeys` with `passkey_challenges` (16), are the last
+  migrations; they live in the list so that a database the app makes has them in its history, and
+  `Migrations.extensions()` hands the same `if not exists` statements to a database that Rails made. Keys are Rails': no cascade, and no key where Rails has none (`memberships`, `rooms.creator_id`).
   `users.role` and `users.status` are integers and `rooms.type` is `Rooms::Open|Closed|Direct` (`repo/rails.agc` names
   them: never write a bare number or type string in SQL of `src/`; `Rooms.CLOSED` and `Rooms.DIRECT` are the types the
   rest of the app names (`OPEN` is private to `rooms.agc`), and `Rooms.ADMINISTRATOR_ROLE_NAME` is the label of the
