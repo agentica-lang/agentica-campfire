@@ -54,3 +54,4 @@ Feature: Signing in with a passkey
       | sql                                       |
       | delete from passkeys                      |
       | update users set status = 1 where id = 2  |
+      | update users set role = 2 where id = 2    |

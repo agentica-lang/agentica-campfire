@@ -22,15 +22,20 @@ function startSigningIn(box) {
 
   var status = box.querySelector("[aria-live]");
   var pending = null;
+  var waiting = false;
+  var conditionalUI = false;
   box.hidden = false;
 
+  // A conditional request waits in the email field until the person picks a passkey; it is asked again before its
+  // challenge expires (5 minutes) and after a failure, so the field keeps offering the passkeys.
   function signIn(conditional) {
     if (pending) {
       pending.abort();
     }
     var controller = new AbortController();
     pending = controller;
-    return post(box.dataset.options, "", "application/x-www-form-urlencoded")
+    waiting = conditional;
+    return post(box.dataset.options, "", "application/x-www-form-urlencoded", controller.signal)
       .then(function (options) {
         var request = { publicKey: requestOptions(options), signal: controller.signal };
         if (conditional) {
@@ -39,14 +44,25 @@ function startSigningIn(box) {
         return navigator.credentials.get(request);
       })
       .then(function (credential) {
+        waiting = false;
         return post(box.dataset.finish, JSON.stringify(credentialJSON(credential)), "application/json");
       })
       .then(function (answer) {
         window.location.assign(answer.location);
       })
       .catch(function (error) {
-        if (pending === controller && error.name !== "AbortError") {
+        if (pending !== controller || error.name === "AbortError") {
+          return;
+        }
+        if (!conditional) {
           say(status, error.message || "The passkey did not sign you in.");
+        }
+        if (conditionalUI) {
+          window.setTimeout(function () {
+            if (pending === controller) {
+              signIn(true);
+            }
+          }, 10000);
         }
       });
   }
@@ -58,8 +74,16 @@ function startSigningIn(box) {
 
   if (PublicKeyCredential.isConditionalMediationAvailable) {
     PublicKeyCredential.isConditionalMediationAvailable().then(function (available) {
-      if (available && !pending) {
-        signIn(true);
+      if (available) {
+        conditionalUI = true;
+        if (!pending) {
+          signIn(true);
+        }
+        window.setInterval(function () {
+          if (waiting) {
+            signIn(true);
+          }
+        }, 240000);
       }
     });
   }
@@ -100,12 +124,13 @@ function startAdding(form) {
 }
 
 // Posts `body` and gives the JSON of a 2xx answer; any other answer is an error with the message of its JSON.
-function post(url, body, type) {
+function post(url, body, type, signal) {
   return fetch(url, {
     method: "POST",
     body: body,
     headers: { "Content-Type": type, Accept: "application/json" },
     credentials: "same-origin",
+    signal: signal,
   }).then(function (response) {
     return response.json().then(
       function (json) {

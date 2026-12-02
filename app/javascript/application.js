@@ -2,8 +2,8 @@
 // composer of a room (composer.js), the lightbox of the image previews (lightbox.js), the live updates (live.js, in every page with the sidebar) and, on a room page, the
 // scroll (scroll_keeper.js keeps the reader's place, message_pager.js loads the pages above and below) and the local
 // time of the messages (local_time.js) and the service worker of the installed app (service_worker.js) are
-// enhancements: the pages work without this file. The one part that needs it is adding a passkey (passkeys.js), whose
-// form the page shows only when the script runs.
+// enhancements: the pages work without this file. The one part that needs it is the passkeys (passkeys.js): the form
+// that adds one and the button that signs in with one, which the page shows only when the script runs.
 // `make assets` bundles it with esbuild into public/assets/campfire-DIGEST.js.
 
 import { startBoosts } from "./boosts.js";

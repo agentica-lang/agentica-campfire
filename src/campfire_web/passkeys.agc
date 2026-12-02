@@ -157,7 +157,12 @@ def start_sign_in(conn: Bond.Conn, env: Env) -> Result[Bond.Conn]
   wait = RateLimit.hit(env.starts, conn.remote_addr, Time.monotonic_ms(), SIGN_IN_STARTS, CHALLENGE_WINDOW_MS)
   return ok(Bond.header(refused(conn, 429, TOO_MANY), "retry-after", wait.to_s)) if wait > 0
 
-  secret = OpenSSL.Random.hex(32)
+  # One secret per browser, so a new start replaces its row instead of adding one.
+  secret = Bond.get_session(conn, SECRET_KEY).unwrap_or("")
+  if secret.empty?
+    secret = OpenSSL.Random.hex(32)
+  end
+
   options = try Database.with_connection(env.pool) do |db| Passkeys.start_sign_in(db, env.rp, secret) end
   ok(json_text(Bond.set_session(conn, SECRET_KEY, secret), options))
 end

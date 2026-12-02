@@ -150,7 +150,7 @@ end
 
 ## Starts a sign-in with any passkey of the app (discoverable, no email): the options JSON for
 ## `navigator.credentials.get`. The state is kept under the hash of `secret`, a random value that only the browser
-## has, replacing a sign-in that the same browser had started.
+## has (the caller keeps one per browser), replacing a sign-in that the same browser had started.
 def start_sign_in(conn: Db.Connection, rp: Webauthn.RelyingParty, secret: String) -> Result[String]
   start = try Webauthn.start_discoverable_authentication(rp)
   try keep_challenge(conn, sign_in_binding(secret), none, "", "", start.state_json)
