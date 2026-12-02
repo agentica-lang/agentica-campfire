@@ -8,7 +8,11 @@ What the app promises and what it does not do yet. Rules for changing the code a
 The cookie is `session_token` (as in Rails Campfire) and holds a random token that is checked against
 the `sessions` table. It lasts 30 days and is `HttpOnly` with `SameSite=Lax`;
 `CAMPFIRE_SECURE_COOKIES=true` adds `Secure` and renames it `__Host-session_token`, so a browser only
-takes it from the host itself (see [configuration.md](configuration.md)). The sign-in form posts
+takes it from the host itself (see [configuration.md](configuration.md)). With `CAMPFIRE_BASE_URL` set too, a request
+for another `Host` is redirected to the base url (a post is refused with the sign-in page), so a person who opens a
+LAN name over plain HTTP is told where to go instead of signing in to a cookie that the browser drops. The app
+cannot tell HTTP from HTTPS (it does not read `X-Forwarded-Proto`, which a client chooses), so the check is the host
+only: plain HTTP to the public name itself is for the proxy to redirect. The sign-in form posts
 `email_address` and `password` to `/session` and a good sign-in answers `302`. (The first-run, join
 and password-reset forms still call their field `email`.)
 

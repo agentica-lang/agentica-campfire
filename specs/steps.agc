@@ -113,6 +113,7 @@ def main() -> Void
     BDD.step("the tables are those of Rails and {string}", &tables_of_rails_and),
     BDD.step("the database does not have the table {string}", &lacks_table),
     BDD.step("the first admin exists", &first_admin),
+    BDD.step("the first admin exists but is not signed in", &first_admin_signed_out),
     BDD.step("a member {string} with the email {string} exists", &member_exists),
     BDD.step(
       "a user {string} with the email {string}, the role {string} and the status {string} exists",
@@ -522,10 +523,15 @@ end
 # first run. The form would hash at the app's cost twice per scenario (the first run, then each sign-in); the scenarios
 # of auth.feature that post the form keep that cost.
 def first_admin(ctx: BDD.Context, args: List[String]) -> BDD.Context
+  HttpSteps.sign_in_as(first_admin_signed_out(ctx, args), [HttpSteps.ADMIN_EMAIL])
+end
+
+# Only the rows, for an app that a sign-in through the client of the specs cannot reach (it sends another `Host`).
+def first_admin_signed_out(ctx: BDD.Context, args: List[String]) -> BDD.Context
   made = with_database(ctx) do |conn| Db.transaction(conn) do |tx| add_first_admin(tx) end end
   return BDD.assert(ctx, false, "cannot make the first admin: #{made.message}") if not made.ok?
 
-  HttpSteps.sign_in_as(ctx, [HttpSteps.ADMIN_EMAIL])
+  ctx
 end
 
 def add_first_admin(tx: Db.Connection) -> Result[Int]

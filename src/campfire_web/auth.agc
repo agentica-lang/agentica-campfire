@@ -7,6 +7,7 @@ import Bond from "pkg/bond/bond"
 import Channels from "pkg/channels/channels"
 import Db from "pkg/db/db"
 import Smtp from "pkg/smtp/smtp"
+import URI from "std/uri"
 import Accounts from "../campfire/accounts"
 import Auth from "../campfire/auth"
 import BanFlag from "ban_flag"
@@ -37,9 +38,9 @@ end
 ## Adds to `app` the cookie sessions, the check against requests from other sites, the sign-in filter and the routes
 ## of the first run, the sign-in page, the sign-out and the password reset (which is only there while the `mailer` can
 ## send email). The filters run in this order, and `Bond.csrf` goes first so that a forged request is refused before
-## any work. A missing `Sec-Fetch-Site` and `Origin` (a tool, not a browser) passes, which is what the specs and `curl`
-## send. The messages API of the bots is the exception to the check (`unmarked`), and a path that `bot_api?` names needs
-## no session.
+## any work, and `canonical_host` goes before it. A missing `Sec-Fetch-Site` and `Origin` (a tool, not a browser)
+## passes, which is what the specs and `curl` send. The messages API of the bots is the exception to the check
+## (`unmarked`), and a path that `bot_api?` names needs no session.
 def add(
   app: Bond.App,
   config: Config,
@@ -53,6 +54,7 @@ def add(
   # `slots` bounds the hashing for everyone together (the profile shares it); `attempts` bounds the sign-in posts of
   # one address.
   attempts = RateLimit.new()
+  on_before_canonical_host = Blocks.handler do |conn| ok(canonical_host(conn, config, mailer)) end
   on_before_unmarked = Blocks.handler do |conn| ok(unmarked(conn)) end
   on_before_stray_upload = Blocks.handler do |conn| ok(refuse_stray_upload(conn)) end
   on_before_reject_banned = Blocks.handler do |conn| reject_banned(conn, pool, bans) end
@@ -69,6 +71,7 @@ def add(
   on_get_password_reset_edit = Blocks.handler do |conn| show_reset_password(conn, pool) end
 
   app
+    |> Bond.before(on_before_canonical_host)
     |> Bond.before(on_before_unmarked)
     |> Bond.csrf()
     |> Bond.before(on_before_stray_upload)
@@ -241,6 +244,50 @@ TOO_MANY = "Too many sign-in attempts, try again later"
 SIGN_IN_ATTEMPTS = 10
 SIGN_IN_WINDOW_MS = 180_000
 RESET_SUBJECT = "Reset your Campfire password"
+
+# With secure cookies and a public address, a browser keeps the cookie only for that host over HTTPS, so a request for
+# another host (a LAN name that reaches the app without the HTTPS proxy) could sign in and never stay signed in. A read
+# goes to the same path on the public address (301, as Rails `force_ssl` does); anything else is not processed and gets
+# the sign-in page with the address. `X-Forwarded-Proto` is not read, since a client chooses it. The health checks and
+# the messages API of the bots use no cookie and are left alone.
+def canonical_host(conn: Bond.Conn, config: Config, mailer: Mailer.Mailer) -> Bond.Conn
+  return conn if not config.secure_cookies or config.base_url.empty?
+
+  return conn if conn.path == Routes.UP or conn.path == Routes.HEALTH or bot_api?(conn.path)
+
+  return conn if public_host?(Bond.request_header(conn, "host").unwrap_or(""), config.base_url)
+
+  if conn.method == "GET" or conn.method == "HEAD"
+    return Bond.redirect(conn, "#{config.base_url}#{encoded_target(conn)}", 301)
+  end
+
+  message = "This address is not secure. Open #{config.base_url} to sign in."
+  page = Bond.html(conn, 421, Views.sign_in("", message, Mailer.enabled?(mailer)))
+  private_page(page).with(halted: true)
+end
+
+# The path of the request, which Bond has decoded, written again as ASCII, and its query when that is ASCII too (a
+# `Location` must be, and one with another byte is dropped).
+def encoded_target(conn: Bond.Conn) -> String
+  parts = conn.path.split("/").map do |part| URI.encode_uri_component(part) end
+  path = parts.join("/")
+  return path if conn.query.empty? or conn.query.bytes.to_a.any? do |byte| byte < 33 or byte > 126 end
+
+  "#{path}?#{conn.query}"
+end
+
+# Whether `host` (the `Host` of a request) is the host of `base_url`, in any case and with or without the `:443` of
+# https.
+def public_host?(host: String, base_url: String) -> Bool
+  start = base_url.index_of("://").unwrap_or(0) + 3
+  wanted = base_url.slice(start, base_url.length - start).downcase
+  given = host.downcase
+  if base_url.start_with?("https://") and not wanted.end_with?(":443") and given.end_with?(":443")
+    given = given.slice(0, given.length - 4)
+  end
+
+  given == wanted
+end
 
 # `Bond.csrf` refuses a post that a page of another site sent, judging by `Sec-Fetch-Site` and `Origin`. The messages
 # API of the bots is the one place where a page of another site may call (a dashboard that posts with a key, as Rails
