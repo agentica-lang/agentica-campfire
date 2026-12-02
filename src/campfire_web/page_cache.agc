@@ -96,6 +96,13 @@ struct Spot
   stamp: String
 end
 
+## What `watch` gives: the request with its version kept, and that version (`none` without the cache, "" when the
+## observer failed).
+struct Watched
+  conn: Bond.Conn
+  seen: Optional[String]
+end
+
 ## The cache for `megabytes` of pages, `search_slots` search pages and `cursor_slots` pages of each kind of older
 ## messages for each person and `session_mb` megabytes for the people of the sessions, and its observer of the database
 ## at `url`, or `none` for 0 megabytes of pages, which turns it off. An `error` is an observer that does not open.
@@ -224,6 +231,8 @@ end
 def cached?(path: String) -> Bool
   return true if path == Routes.SIDEBAR or path == Routes.SEARCHES
 
+  return false if not path.start_with?("/users/") and not path.start_with?("/rooms/")
+
   parts = path.split("/")
   return not parts[2].empty? if parts.size == 4 and parts[0].empty? and parts[1] == "users" and parts[3] == "avatar"
 
@@ -236,13 +245,14 @@ end
 ## Reads the version of the database for a request and keeps it for the handler, which finds it with `seen`; `conn`
 ## as it is when there is no cache. The sign-in filter calls it before it looks the person up, so everything that the
 ## request then reads is at that version or later. A version that cannot be read is kept as unreadable, so that the
-## handler does not read the observer again: nothing is kept for the request.
-def watch(conn: Bond.Conn, pages: Optional[Pages]) -> Bond.Conn
+## handler does not read the observer again: nothing is kept for the request. The version is also given back as `seen`
+## would read it, so the filter does not read it back.
+def watch(conn: Bond.Conn, pages: Optional[Pages]) -> Watched
   case pages
-    none -> conn
+    none -> Watched(conn: conn, seen: none)
     some(found) ->
-      version = Database.version(found.observer)
-      Bond.assign(conn, VERSION_KEY, Version(text: version.unwrap_or(UNREADABLE)))
+      text = Database.version(found.observer).unwrap_or(UNREADABLE)
+      Watched(conn: Bond.assign(conn, VERSION_KEY, Version(text: text)), seen: some(text))
   end
 end
 

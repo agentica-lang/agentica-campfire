@@ -23,6 +23,9 @@ MAX_QUERY_LENGTH = 200
 ## The words of what a person typed, with one space between them: `Coffee, & tea!` is `Coffee tea`. Everything that is
 ## not a letter, digit or `_` is a separator, as `SearchesController#query` does. At most `MAX_WORDS` are kept. It is "" when nothing is left.
 def words(typed: String) -> String
+  # One word with nothing to replace (most queries) is the answer as it is, and costs no parse of the template.
+  return typed if not Regex.match?(typed, NOT_WORD)
+
   spaced = Regex.replace(typed, NOT_WORD, " ")
   spaced.unwrap_or("").strip.split(" ").take(MAX_WORDS).join(" ")
 end

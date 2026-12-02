@@ -10,6 +10,10 @@ def main() -> Void
       try Test.eq(Searches.words("snake_case \"quoted\" (x) a-b"), "snake_case quoted x a b")
       try Test.eq(Searches.words("café naïve 日本語"), "café naïve 日本語")
       try Test.eq(Searches.words("!!! ... ---"), "")
+      try Test.eq(Searches.words("coffee"), "coffee")
+      try Test.eq(Searches.words("日本語"), "日本語")
+      try Test.eq(Searches.words(""), "")
+      try Test.eq(Searches.words(" coffee"), "coffee")
       many = List.repeat("w", 80).join(" ")
       Test.eq(Searches.words(many).split(" ").size, Searches.MAX_WORDS)
     end,

@@ -433,7 +433,7 @@ def cached_paths() -> Result[Void]
 
   for path in [
     "/rooms/new", "/rooms/12/edit", "/rooms/12/@5", "/rooms/12/messages/3", "/users//avatar", "/users/1/avatar/x",
-    "/cable", "/",
+    "/cable", "/", "//rooms/12", "rooms/12", "/users", "/up",
   ]
     try Test.assert(not PageCache.cached?(path), "#{path} is not kept")
   end
