@@ -98,9 +98,9 @@ def start(conn: Bond.Conn, env: Env) -> Result[Bond.Conn]
   Slots.release(env.slots)
   return ok(refused(conn, 422, CHALLENGE_PROBLEM)) if not try checked
 
-  binding = Passkeys.session_binding(AuthWeb.session_token(conn))
+  token = AuthWeb.session_token(conn)
   options = try Database.with_connection(env.pool) do |db|
-    Passkeys.start_registration(db, env.rp, user.id, name, binding)
+    Passkeys.start_registration(db, env.rp, user.id, name, token)
   end
 
   case options
@@ -115,9 +115,9 @@ def finish(conn: Bond.Conn, env: Env) -> Result[Bond.Conn]
   return ok(not_found(conn)) if person.none?
 
   credential = try Bond.body_text(conn)
-  binding = Passkeys.session_binding(AuthWeb.session_token(conn))
+  token = AuthWeb.session_token(conn)
   added = try Database.with_connection(env.pool) do |db|
-    Passkeys.finish_registration(db, env.rp, person.unwrap!.id, binding, credential)
+    Passkeys.finish_registration(db, env.rp, person.unwrap!.id, token, credential)
   end
 
   case added

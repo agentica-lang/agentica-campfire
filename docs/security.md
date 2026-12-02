@@ -138,11 +138,11 @@ profile shows nothing of them. Behind a proxy, set it to the address that browse
 - A stored passkey is the JSON of the package (public key, signature counter) with its credential id,
   which is unique: a registration that brings an id that is stored already, anybody's, is refused. The
   user handle is a random UUID per person, the same for each of their passkeys, so it says nothing of the
-  person; a registration with another handle than the person's (two started at once) is refused. A
-  person sees and deletes only their own passkeys; another person's are a `404`.
-- Deactivating or banning a person, and a password reset, delete their passkeys: a passkey added by
-  someone who had the password does not outlive the reset. Deleting a user row deletes them too
-  (`on delete cascade`).
+  person. A person sees and deletes only their own passkeys; another person's are a `404`.
+- Deactivating or banning a person, and a password reset, delete their passkeys and challenges: a
+  passkey added by someone who had the password does not outlive the reset, and a registration whose
+  session a reset ended adds nothing. A password change on the profile ends the other sessions but keeps
+  the passkeys, which the profile lists and deletes.
 
 ## Which pages need a sign-in
 

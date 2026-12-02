@@ -1,5 +1,5 @@
 ## Software WebAuthn ES256 authenticator for BDD specs, backed by the `openssl` CLI: a copy of the one in the specs of
-## the `webauthn` package (webauthn-0.3.0), which a package does not export.
+## the `webauthn` package (webauthn-0.3.0), which a package does not export, cut to what the specs of the app need.
 
 ## A generated P-256 credential bound to an origin.
 struct Credential
@@ -34,15 +34,12 @@ def create(work_dir: String, origin: String) -> Result[Credential]
 end
 
 ## Produces a RegisterPublicKeyCredential JSON string for `options_json`.
-def register(cred: Credential, options_json: String, rp_id_override: Optional[String] = none) -> Result[String]
+def register(cred: Credential, options_json: String) -> Result[String]
   root = try JSON.parse(options_json)
   pub = try root.get("publicKey")
   challenge = try (try pub.get("challenge")).string
   rp = try pub.get("rp")
-  rp_id = case rp_id_override
-    some(id) -> id
-    none -> try (try rp.get("id")).string
-  end
+  rp_id = try (try rp.get("id")).string
 
   client_data = encode_map({
     "type": JSON.from("webauthn.create"),
@@ -77,79 +74,6 @@ def register(cred: Credential, options_json: String, rp_id_override: Optional[St
   )
 end
 
-## Produces a PublicKeyCredential assertion JSON string for `options_json` with `counter`; a discoverable credential
-## answers with its `user_handle` (base64url); `user_verified` sets the UV flag.
-def authenticate(
-  cred: Credential,
-  options_json: String,
-  counter: Int,
-  work_dir: String,
-  rp_id_override: Optional[String] = none,
-  key_pem_override: Optional[String] = none,
-  user_handle: Optional[String] = none,
-  user_verified: Bool = true,
-) -> Result[String]
-  root = try JSON.parse(options_json)
-  pub = try root.get("publicKey")
-  challenge = try (try pub.get("challenge")).string
-  rp_id = case rp_id_override
-    some(id) -> id
-    none -> try (try pub.get("rpId")).string
-  end
-
-  signing_key = case key_pem_override
-    some(path) -> path
-    none -> cred.key_pem_path
-  end
-
-  client_data = encode_map({
-    "type": JSON.from("webauthn.get"),
-    "challenge": JSON.from(challenge),
-    "origin": JSON.from(cred.origin),
-    "crossOrigin": JSON.from(false),
-  })
-
-  client_data_bytes = client_data.bytes
-  client_hash = OpenSSL.Digest.sha256(client_data_bytes)
-  rp_hash = OpenSSL.Digest.sha256(rp_id.bytes)
-  c3 = counter % 256
-  c2 = (counter / 256) % 256
-  c1 = (counter / 65536) % 256
-  c0 = (counter / 16777216) % 256
-  flags = case user_verified
-    true -> 0x05
-    _ -> 0x01
-  end
-
-  flags_and_count = Bytes.from_list([flags, c0, c1, c2, c3]).unwrap!
-  auth_data = Bytes.concat([rp_hash, flags_and_count])
-  signed_payload = Bytes.concat([auth_data, client_hash])
-  msg_path = "#{work_dir}/msg.bin"
-  sig_path = "#{work_dir}/sig.bin"
-  try write_file_bytes(msg_path, signed_payload)
-  try run_openssl(["dgst", "-sha256", "-sign", signing_key, "-out", sig_path, msg_path])
-  sig = try read_file_bytes(sig_path)
-  fields = {
-    "clientDataJSON": JSON.from(b64u(client_data_bytes)),
-    "authenticatorData": JSON.from(b64u(auth_data)),
-    "signature": JSON.from(b64u(sig)),
-  }
-
-  response = case user_handle
-    some(handle) -> JSON.from(fields.put("userHandle", JSON.from(handle)))
-    none -> JSON.from(fields)
-  end
-
-  ok(
-    encode_map({
-      "id": JSON.from(cred.cred_id_b64),
-      "rawId": JSON.from(cred.cred_id_b64),
-      "type": JSON.from("public-key"),
-      "response": response,
-    }),
-  )
-end
-
 private
 
 def b64u(data: Bytes) -> String = Base64.urlsafe_encode64(data, padding: false)
@@ -157,10 +81,6 @@ def b64u(data: Bytes) -> String = Base64.urlsafe_encode64(data, padding: false)
 def encode_map(m: Map[String, JSON.Value]) -> String = JSON.encode(JSON.from(m))
 
 def read_file_bytes(path: String) -> Result[Bytes] = File.open(path) do |f| File.read_bytes(f, 65536) end
-
-def write_file_bytes(path: String, data: Bytes) -> Result[Void]
-  File.open(path, "write") do |f| File.write_bytes(f, data) end
-end
 
 def run_openssl(args: List[String]) -> Result[Void]
   proc = try Process.spawn_captured("openssl", args)

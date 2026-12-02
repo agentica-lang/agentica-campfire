@@ -1,7 +1,7 @@
 ## Passkeys (WebAuthn) over the `passkeys` and `passkey_challenges` tables and the `webauthn` package: a person adds a
 ## passkey from their profile, lists and deletes theirs. These functions take an open connection and never see a
 ## request. A ceremony is two calls: the start stores its state as a challenge row bound to a secret of the caller
-## (`binding`, the hash of the session token), and the finish takes that row once, so a challenge is never used twice,
+## (the hash of the session token), and the finish takes that row once, so a challenge is never used twice,
 ## and only by the session that started it. Passkeys are discoverable (a resident key), so a sign-in needs no email.
 
 import Db from "pkg/db/db"
@@ -13,8 +13,6 @@ import {int_of, text_of} from "repo/rows"
 MAX_NAME_LENGTH = 50
 ## A ceremony must finish within this time of its start.
 CHALLENGE_SECONDS = 300
-## The largest credential JSON that a finish reads: a browser sends a few KB.
-MAX_CREDENTIAL_BYTES = 16_384
 NAME_PROBLEM = "Name the passkey (at most #{MAX_NAME_LENGTH} characters)"
 
 ## A passkey as the profile lists it.
@@ -38,7 +36,8 @@ end
 
 ## The relying party of the app: its id is the host of `base_url` and its origin `base_url` itself. `none` without a
 ## base url, or when the host is not a domain (WebAuthn needs one): an IP address, or a last label that is empty or
-## starts with a digit, which browsers read as an IPv4 number. Passkeys are then off.
+## starts with a digit, which browsers read as an IPv4 number, or a host that is not ASCII (it would need punycode).
+## Passkeys are then off.
 def relying_party(base_url: String, name: String) -> Optional[Webauthn.RelyingParty]
   return none if base_url.empty?
 
@@ -49,13 +48,10 @@ def relying_party(base_url: String, name: String) -> Optional[Webauthn.RelyingPa
   return none if authority.start_with?("[")
 
   host = authority.split(":")[0].downcase
-  return none if not domain?(host)
+  return none if host.bytes.size != host.length or not domain?(host)
 
   some(Webauthn.RelyingParty(id: host, origin: base_url, name: name))
 end
-
-## The binding of a challenge to the session with this token: its hash, so the table holds no token.
-def session_binding(token: String) -> String = "session:#{OpenSSL.Digest.sha256_hexdigest(token.bytes)}"
 
 ## What is wrong with a name for a passkey, or "".
 def name_problem(name: String) -> String
@@ -87,15 +83,15 @@ end
 
 ## Starts adding a passkey named `name` for the active person `user_id`: the options JSON for
 ## `navigator.credentials.create`, or `none` when the person is not an active person (a bot has no profile). The
-## state is kept under `binding`, replacing a ceremony that the same session had started. The authenticator is asked
-## for a resident key and user verification, and the person's passkeys are excluded, so one authenticator does not
-## register twice. The name is checked by the caller (`name_problem`).
+## state is kept under the hash of the session `token`, replacing a ceremony that the same session had started. The
+## authenticator is asked for a resident key and user verification, and the person's passkeys are excluded, so one
+## authenticator does not register twice. The name is checked by the caller (`name_problem`).
 def start_registration(
   conn: Db.Connection,
   rp: Webauthn.RelyingParty,
   user_id: Int,
   name: String,
-  binding: String,
+  token: String,
 ) -> Result[Optional[String]]
   people = try Db.query(
     conn,
@@ -125,31 +121,30 @@ def start_registration(
     resident_key: Webauthn.ResidentKey.Required,
   )
 
-  try keep_challenge(conn, binding, some(user_id), name.strip, handle, start.state_json)
+  try keep_challenge(conn, session_binding(token), some(user_id), name.strip, handle, start.state_json)
   ok(some(start.options_json))
 end
 
-## Finishes adding the passkey of the challenge under `binding` for `user_id` with the browser's credential JSON. The
-## challenge is taken first, whatever comes after, so it works once.
+## Finishes adding the passkey of the challenge of the session `token` for `user_id` with the browser's credential
+## JSON. The challenge is taken first, whatever comes after, so it works once.
 def finish_registration(
   conn: Db.Connection,
   rp: Webauthn.RelyingParty,
   user_id: Int,
-  binding: String,
+  token: String,
   credential_json: String,
 ) -> Result[Added]
-  taken = try take_challenge(conn, binding)
+  taken = try take_challenge(conn, session_binding(token))
   return ok(Added.Expired) if taken.none? or taken.unwrap!.user_id != user_id
 
   challenge = taken.unwrap!
-  return ok(Added.Refused) if credential_json.bytes.size > MAX_CREDENTIAL_BYTES
 
   made = Webauthn.finish_registration(rp, credential_json, challenge.state)
   return ok(Added.Refused) if not made.ok?
 
   passkey = made.unwrap!
   credential_id = try Webauthn.credential_id(passkey)
-  Db.transaction(conn) do |tx| insert_passkey(tx, user_id, challenge, credential_id, passkey) end
+  Db.transaction(conn) do |tx| insert_passkey(tx, user_id, token, challenge, credential_id, passkey) end
 end
 
 ## Deletes every passkey and challenge of `user_id`: a deactivation, a ban and a password reset do, so a passkey added
@@ -182,6 +177,9 @@ struct Challenge
   user_handle: String
   state: String
 end
+
+# The binding of a challenge to the session with this token: its hash, so the table holds no token.
+def session_binding(token: String) -> String = "session:#{OpenSSL.Digest.sha256_hexdigest(token.bytes)}"
 
 # A top-level label never starts with a digit, and one that does makes the host an IPv4 address for a browser.
 def domain?(host: String) -> Bool
@@ -248,11 +246,12 @@ def take_challenge(conn: Db.Connection, binding: String) -> Result[Optional[Chal
 end
 
 # The insert reads `status` itself, so a person deactivated since the start gets no passkey; a known credential ID is
-# refused, whoever has it, and so is a user handle other than the person's (two ceremonies started before either
-# finished), so a person keeps one handle.
+# refused, whoever has it. The session that started must still be there: a password reset that ends it while the
+# package checks the credential leaves no passkey behind.
 def insert_passkey(
   tx: Db.Connection,
   user_id: Int,
+  token: String,
   challenge: Challenge,
   credential_id: String,
   passkey: String,
@@ -260,24 +259,18 @@ def insert_passkey(
   known = try Db.query(tx, "select 1 from passkeys where credential_id = ?", [Db.Value.Text(credential_id)])
   return ok(Added.Refused) if not known.empty?
 
-  handles = try Db.query(
-    tx,
-    "select 1 from passkeys where user_id = ? and user_handle <> ?",
-    [Db.Value.Int(user_id), Db.Value.Text(challenge.user_handle)],
-  )
-
-  return ok(Added.Refused) if not handles.empty?
-
   inserted = try Db.execute(
     tx,
     "insert into passkeys (user_id, name, credential_id, user_handle, passkey, created_at, updated_at) " +
-    "select id, ?, ?, ?, ?, #{Rails.NOW}, #{Rails.NOW} from users where id = ? and status = #{Rails.ACTIVE}",
+    "select id, ?, ?, ?, ?, #{Rails.NOW}, #{Rails.NOW} from users where id = ? and status = #{Rails.ACTIVE} " +
+    "and exists (select 1 from sessions where token = ? and user_id = users.id)",
     [
       Db.Value.Text(challenge.name),
       Db.Value.Text(credential_id),
       Db.Value.Text(challenge.user_handle),
       Db.Value.Text(passkey),
       Db.Value.Int(user_id),
+      Db.Value.Text(token),
     ],
   )
 
