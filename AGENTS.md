@@ -57,7 +57,8 @@ src/campfire_web/    HTTP, on Bond: app.agc (start: database, pool, then server)
                 (the cache of rendered messages), page_cache.agc (the cache of whole room pages), sidebars.agc,
                 attachments.agc (the download of the file of a message; a redirect for a blob of S3), direct_uploads.agc (the S3 direct
                 upload: the URLs and the claim of a blob when the message is posted), searches.agc and avatars.agc (the sidebar page, the search and the
-                avatar link, whose answer is kept in the page store by `PageCache.shared_spot`), pwa.agc (the manifest, the
+                avatar link, whose answer is kept in the page store by `PageCache.shared_spot`, and the bytes of its file by path in 8
+                MiB of memory), pwa.agc (the manifest, the
                 service worker and the icon of the installable app, public), transfers.agc (the sign-in links for another device
                 and `/qr_code/ID`), cable.agc (`/cable`: the handlers of the channels, the signed stream names of the pages and the
                 broadcasts of the routes, on bond-channels)

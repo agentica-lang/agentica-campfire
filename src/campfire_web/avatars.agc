@@ -11,9 +11,16 @@
 ## for the version of the database (`PageCache.shared_spot`), the same for everybody: a new picture, a removed one, a
 ## rename or any other commit is another version, so it is never older than the database. The sign-in filter reads the
 ## version for these paths too (`PageCache.cached?`), so a repeat costs the read of the observer, the lookup of the
-## token in the memo (`SignedId.Memo`) and the file, and takes no connection of the pool. The file is read each time, so a file that is gone is still a 404.
+## token in the memo (`SignedId.Memo`), and takes no connection of the pool.
+##
+## The bytes of a stored file are kept too (`Kept`), by its path, so a repeat reads nothing from the disk. A path never
+## holds other bytes: the key of a blob is random and unique, a new picture is a new blob, and the app only reaches a
+## path that the database names at the version of the request. A file that goes from the disk outside the app while
+## the database still names it is still sent from memory. A request with `Range`, `If-Range` or `If-Modified-Since`
+## alone, and a file of more than one piece, are always answered from the disk.
 
 import Bond from "pkg/bond/bond"
+import HTTP from "std/http"
 import Db from "pkg/db/db"
 import Avatars from "../campfire/avatars"
 import Database from "../campfire/repo/database"
@@ -41,7 +48,8 @@ def add(
   storage_dir: String,
 ) -> Bond.App
   memo = key.map do |secret| SignedId.memo(secret, SignedId.AVATAR_PURPOSE) end
-  app |> Bond.get(Routes.AVATAR) do |conn| show(conn, pool, pages, memo, storage_dir) end
+  kept = kept_files(pages, KEPT_BYTES)
+  app |> Bond.get(Routes.AVATAR) do |conn| show(conn, pool, pages, memo, storage_dir, kept) end
 end
 
 ## The answer in the kept form `text`, `none` for a text that `encode` did not write.
@@ -97,6 +105,32 @@ SVG_TYPE = "image/svg+xml; charset=utf-8"
 STORED_MARK = "S"
 INITIALS_MARK = "I\n"
 MISSING_MARK = "M"
+# The bytes of the avatar files kept in memory: a variant is a few KiB, so this holds thousands.
+KEPT_BYTES = 8 * 1024 * 1024
+# What an entry weighs besides its body: the key, the headers, the tables.
+ENTRY_OVERHEAD = 512
+# The key of `Kept.used` that counts the bytes.
+USED = "bytes"
+# The headers of a file answer that a kept one repeats, and those of its 304 (as `Bond.send_file` writes them).
+REPLAYED = Set.new([
+  "etag", "last-modified", "content-type", "x-content-type-options", "accept-ranges", "cache-control",
+])
+NOT_MODIFIED_HEADERS = Set.new(["etag", "last-modified", "content-type", "cache-control"])
+
+# The bytes of the stored files that were sent, by path, at most `max_bytes` in all (`used` counts them).
+struct Kept
+  files: ATS[String, KeptFile]
+  used: ATS[String, Int]
+  max_bytes: Int
+end
+
+# A file as it was sent: its tag, the headers of the answer that `REPLAYED` names, those of its 304, and the body.
+struct KeptFile
+  etag: String
+  headers: List[HTTP.Header]
+  not_modified: List[HTTP.Header]
+  body: Bytes
+end
 
 def show(
   conn: Bond.Conn,
@@ -104,6 +138,7 @@ def show(
   pages: Optional[PageCache.Pages],
   memo: Optional[SignedId.Memo],
   storage_dir: String,
+  kept: Optional[Kept],
 ) -> Result[Bond.Conn]
   user_id = verified(conn, memo)
   case user_id
@@ -111,13 +146,22 @@ def show(
     some(id) ->
       # The version is read before the database, so what is kept under it is that of the version or later.
       spot = PageCache.shared_spot(pages, PageCache.seen(conn), PageCache.AVATAR, id.to_s)
-      kept = recalled(spot)
-      return respond(conn, kept.unwrap!) if kept.some?
+      known = recalled(spot)
+      return respond(conn, known.unwrap!, kept) if known.some?
 
       answer = try Database.with_connection(pool) do |db| answer_for(db, id, storage_dir) end
       PageCache.remember(spot, encode(answer))
-      respond(conn, answer)
+      respond(conn, answer, kept)
   end
+end
+
+# An empty store of at most `max_bytes` of files, none when the cache of pages is off (`CAMPFIRE_RESPONSE_CACHE_MB=0`).
+def kept_files(pages: Optional[PageCache.Pages], max_bytes: Int) -> Optional[Kept]
+  return none if pages.none?
+
+  files: ATS[String, KeptFile] = ATS.new()
+  used: ATS[String, Int] = ATS.new()
+  some(Kept(files: files, used: used, max_bytes: max_bytes))
 end
 
 # The answer kept at `spot`, if it holds one that this code wrote. Avatar entries share the page store
@@ -162,20 +206,108 @@ def stored(storage_dir: String, key: String, content_type: String) -> Answer
   end
 end
 
-def respond(conn: Bond.Conn, answer: Answer) -> Result[Bond.Conn]
+def respond(conn: Bond.Conn, answer: Answer, kept: Optional[Kept]) -> Result[Bond.Conn]
   case answer
-    Answer.Stored(path, content_type) -> sent(conn, path, content_type)
+    Answer.Stored(path, content_type) -> sent(conn, path, content_type, kept)
     Answer.Initials(svg) -> ok(cached(Bond.header(Bond.html(conn, 200, svg), "content-type", SVG_TYPE)))
     Answer.Missing -> ok(missing(conn))
   end
 end
 
-# `Files.send` takes the type from the name of the file, which has none (the key), so it is set here.
-def sent(conn: Bond.Conn, path: String, content_type: String) -> Result[Bond.Conn]
+# The kept bytes of the file, else the file from the disk. `Bond.send_file` takes the type from the name of the file,
+# which has none (the key), so it is set here.
+def sent(conn: Bond.Conn, path: String, content_type: String, kept: Optional[Kept]) -> Result[Bond.Conn]
+  plain = replayable?(conn) and kept.some?
+  if plain
+    hit = kept.unwrap!.files.get(path)
+    return ok(replayed(conn, hit.unwrap!)) if hit.ok?
+  end
+
   file = Bond.send_file(conn, path)
   return ok(missing(conn)) if not file.ok?
 
-  ok(cached(Bond.header(file.unwrap!, "content-type", content_type)))
+  answered = cached(Bond.header(file.unwrap!, "content-type", content_type))
+  if plain and answered.status == 200 and answered.response_stream.none?
+    keep(kept.unwrap!, path, answered)
+  end
+
+  ok(answered)
+end
+
+# A request that a kept file can answer as `Bond.send_file` would: no part of the file, and no date to compare.
+def replayable?(conn: Bond.Conn) -> Bool
+  return false if Bond.request_header(conn, "range").ok? or Bond.request_header(conn, "if-range").ok?
+
+  Bond.request_header(conn, "if-none-match").ok? or not Bond.request_header(conn, "if-modified-since").ok?
+end
+
+# The answer of a kept file: a 304 when `If-None-Match` names its tag, as `Bond.send_file` answers, else the bytes.
+def replayed(conn: Bond.Conn, file: KeptFile) -> Bond.Conn
+  tags = Bond.request_header(conn, "if-none-match")
+  if tags.ok? and matches?(tags.unwrap!, file.etag)
+    return with_headers(Bond.bytes(conn, 304, "".bytes), file.not_modified)
+  end
+
+  with_headers(Bond.bytes(conn, 200, file.body).with(response_length: some(file.body.size)), file.headers)
+end
+
+# The answer with `headers` in place of the headers of the same names (all of them in `REPLAYED`, in lowercase).
+def with_headers(conn: Bond.Conn, headers: List[HTTP.Header]) -> Bond.Conn
+  others = conn.response_headers.select do |field| not REPLAYED.include?(field.name.downcase) end
+  conn.with(response_headers: List.concat(others, headers))
+end
+
+# The weak comparison of `If-None-Match` (a `W/` before a tag of the request is dropped), as Bond's private
+# `matches?` of `files.agc` makes it.
+def matches?(header: String, tag: String) -> Bool
+  return false if tag.empty?
+
+  header.split(",").any? do |item|
+    wanted = item.strip
+    if wanted.start_with?("W/")
+      wanted = wanted.slice(2, wanted.length - 2)
+    end
+
+    wanted == "*" or wanted == tag
+  end
+end
+
+# Keeps the answer of a file, unless it would take more than half of the store. When
+# the bytes would pass the budget the store is emptied first, as the static files of Bond are: the files that are
+# asked for again are read again once. The count can run high under concurrent misses, which only empties it early.
+def keep(store: Kept, path: String, answered: Bond.Conn) -> Void
+  cost = answered.response_body.size + path.bytesize + ENTRY_OVERHEAD
+  return if cost > store.max_bytes / 2
+
+  # A replaced entry (two misses at once) gives its bytes back.
+  before = store.files.get(path)
+  freed = 0
+  if before.ok?
+    freed = before.unwrap!.body.size + path.bytesize + ENTRY_OVERHEAD
+  end
+
+  if store.used.add(USED, cost - freed) > store.max_bytes
+    store.files.clear()
+    store.used.put(USED, cost)
+  end
+
+  replayed = answered.response_headers.select do |field| REPLAYED.include?(field.name.downcase) end
+  headers = replayed.map do |field| HTTP.Header(name: field.name.downcase, value: field.value) end
+  tag = ""
+  for field in headers
+    if field.name == "etag"
+      tag = field.value
+    end
+  end
+
+  file = KeptFile(
+    etag: tag,
+    headers: headers,
+    not_modified: headers.select do |field| NOT_MODIFIED_HEADERS.include?(field.name) end,
+    body: answered.response_body,
+  )
+
+  store.files.put(path, file)
 end
 
 def cached(conn: Bond.Conn) -> Bond.Conn = Bond.header(conn, "cache-control", CACHE_CONTROL)

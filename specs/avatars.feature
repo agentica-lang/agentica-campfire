@@ -84,15 +84,57 @@ Feature: Avatars
     Then the status is 302
     And the header "location" is "/session/new"
 
-  Scenario: A file that goes from the disk is a 404 even when the answer was kept
+  Scenario: The bytes of a file are kept by its path, so a file that goes from the disk outside the app is still sent
     Given the avatar that Rails stored for the user 1
     When I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
     And I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
     Then the status is 200
     When I delete the stored file "x1s3j8autb7671fkjsjfwutj3z3z"
     And I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
-    Then the status is 404
-    And the body is "Not Found"
+    Then the status is 200
+    And the body is a WebP image
+    When I run the sql "update users set name = 'Ana B' where id = 1"
+    And I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
+    Then the status is 200
+    And the body is a WebP image
+
+  Scenario: A kept file answers as the file from the disk
+    Given the avatar that Rails stored for the user 1
+    When I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
+    And I remember the answer
+    And I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
+    Then the answer and its headers are the ones that I remembered
+    When the request header "if-none-match" is "\"nope\""
+    And I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
+    Then the answer and its headers are the ones that I remembered
+
+  Scenario: The 304 of a kept file is the 304 of the file from the disk
+    Given the avatar that Rails stored for the user 1
+    When I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
+    And the request header "if-none-match" is the header "etag" of the answer
+    And I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
+    Then the status is 304
+    When I remember the answer
+    And the request header "range" is "bytes=0-3"
+    And I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
+    Then the answer and its headers are the ones that I remembered
+
+  Scenario: A part of a kept file is read from the disk
+    Given the avatar that Rails stored for the user 1
+    When I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
+    And the request header "range" is "bytes=0-3"
+    And I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
+    Then the status is 206
+    And the header "content-range" contains "bytes 0-3/"
+    And the body is "RIFF"
+
+  Scenario: A date to compare a kept file with is answered from the disk
+    Given the avatar that Rails stored for the user 1
+    When I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
+    And the request header "if-modified-since" is the header "last-modified" of the answer
+    And I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
+    Then the status is 304
+    And the body is ""
 
   Scenario: The cache buster of the links (`?v=`) changes nothing in the answer
     When I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar?v=20261104182129614026"
