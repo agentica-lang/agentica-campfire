@@ -41,6 +41,12 @@ Feature: The profile and the page of a user
       | name               | Laptop                |
       | password_challenge | another long password |
     Then the status is 404
+    When the browser has no cookies
+    And I get "/session/new"
+    Then the body does not contain "passkey"
+    And the body does not contain "<script"
+    When I post nothing to "/session/passkey_options"
+    Then the status is 404
 
   Scenario Outline: Each field is saved, and the others stay
     When I post to "/users/me/profile" the form:

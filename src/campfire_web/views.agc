@@ -936,8 +936,15 @@ def first_run(name: String, email: String, message: String) -> String
 end
 
 ## The sign-in form. `email` fills its field again after a refusal, and `message` says why ("" shows none).
-## `can_reset` adds the link to the password reset, which only an app that can send email has.
-def sign_in(email: String, message: String, can_reset: Bool) -> String
+## `can_reset` adds the link to the password reset, which only an app that can send email has. `passkeys` adds the
+## button of a passkey sign-in and the script that shows it (and offers the passkeys in the email field), when the
+## browser has WebAuthn.
+def sign_in(email: String, message: String, can_reset: Bool, passkeys: Bool = false) -> String
+  username = "username"
+  if passkeys
+    username = "username webauthn"
+  end
+
   body = <<~EAG
     <%@ escape &Bond.escape %>
     <main id="main" class="standalone">
@@ -949,7 +956,7 @@ def sign_in(email: String, message: String, can_reset: Bool) -> String
       <form method="post" action="<%= Routes.SESSION %>">
         <p>
           <label>Email
-            <input name="email_address" type="email" value="<%= email %>" autocomplete="username" required
+            <input name="email_address" type="email" value="<%= email %>" autocomplete="<%= username %>" required
               autofocus></label>
         </p>
         <p>
@@ -958,11 +965,19 @@ def sign_in(email: String, message: String, can_reset: Bool) -> String
         </p>
         <p><button type="submit">Sign in</button></p>
       </form>
+    <% if passkeys %>
+      <p id="passkey-sign-in" data-options="<%= Routes.SESSION_PASSKEY_OPTIONS %>"
+        data-finish="<%= Routes.SESSION_PASSKEY %>" hidden>
+        <button type="button">Sign in with a passkey</button> <span class="hint" aria-live="polite"></span>
+      </p>
+    <% end %>
     <% if can_reset %>
       <p><a href="<%= Routes.PASSWORD_RESET_NEW %>">Forgot your password?</a></p>
     <% end %>
     </main>
   EAG
+  return live_layout("Sign in to #{NAME}", body) if passkeys
+
   layout("Sign in to #{NAME}", body)
 end
 

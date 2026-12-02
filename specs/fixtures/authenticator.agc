@@ -74,11 +74,56 @@ def register(cred: Credential, options_json: String) -> Result[String]
   )
 end
 
+## Produces a PublicKeyCredential assertion JSON string for `options_json`, as a discoverable credential with no
+## signature counter answers: with its `user_handle` (base64url) and user verification. The signature is made in
+## `work_dir`.
+def authenticate(cred: Credential, options_json: String, work_dir: String, user_handle: String) -> Result[String]
+  pub = try (try JSON.parse(options_json)).get("publicKey")
+  challenge = try (try pub.get("challenge")).string
+  rp_id = try (try pub.get("rpId")).string
+  client_data = encode_map({
+    "type": JSON.from("webauthn.get"),
+    "challenge": JSON.from(challenge),
+    "origin": JSON.from(cred.origin),
+    "crossOrigin": JSON.from(false),
+  })
+
+  client_data_bytes = client_data.bytes
+  client_hash = OpenSSL.Digest.sha256(client_data_bytes)
+  rp_hash = OpenSSL.Digest.sha256(rp_id.bytes)
+  flags_and_count = Bytes.from_list([0x05, 0, 0, 0, 0]).unwrap!
+  auth_data = Bytes.concat([rp_hash, flags_and_count])
+  msg_path = "#{work_dir}/msg.bin"
+  sig_path = "#{work_dir}/sig.bin"
+  try write_file_bytes(msg_path, Bytes.concat([auth_data, client_hash]))
+  try run_openssl(["dgst", "-sha256", "-sign", cred.key_pem_path, "-out", sig_path, msg_path])
+  sig = try read_file_bytes(sig_path)
+  response = JSON.from({
+    "clientDataJSON": JSON.from(b64u(client_data_bytes)),
+    "authenticatorData": JSON.from(b64u(auth_data)),
+    "signature": JSON.from(b64u(sig)),
+    "userHandle": JSON.from(user_handle),
+  })
+
+  ok(
+    encode_map({
+      "id": JSON.from(cred.cred_id_b64),
+      "rawId": JSON.from(cred.cred_id_b64),
+      "type": JSON.from("public-key"),
+      "response": response,
+    }),
+  )
+end
+
 private
 
 def b64u(data: Bytes) -> String = Base64.urlsafe_encode64(data, padding: false)
 
 def encode_map(m: Map[String, JSON.Value]) -> String = JSON.encode(JSON.from(m))
+
+def write_file_bytes(path: String, data: Bytes) -> Result[Void]
+  File.open(path, "write") do |f| File.write_bytes(f, data) end
+end
 
 def read_file_bytes(path: String) -> Result[Bytes] = File.open(path) do |f| File.read_bytes(f, 65536) end
 

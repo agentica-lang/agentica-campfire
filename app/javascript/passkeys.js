@@ -1,7 +1,9 @@
 /* Passkeys (WebAuthn) with navigator.credentials. The server sends the options as JSON with the binary fields in
    base64url, and takes the credential back the same way; this file turns them into ArrayBuffers and back. The form
-   that adds a passkey (the profile, #passkey-new) is hidden in the page and shown only where the browser has
-   WebAuthn: it cannot work without this file. */
+   that adds a passkey (the profile, #passkey-new) and the button that signs in with one (the sign-in page,
+   #passkey-sign-in) are hidden in the page and shown only where the browser has WebAuthn: they cannot work without
+   this file. Where the browser can, the sign-in page also offers the passkeys in the email field (conditional UI);
+   the button cancels that request and asks again. */
 export function startPasskeys() {
   "use strict";
 
@@ -10,6 +12,57 @@ export function startPasskeys() {
   }
 
   startAdding(document.getElementById("passkey-new"));
+  startSigningIn(document.getElementById("passkey-sign-in"));
+}
+
+function startSigningIn(box) {
+  if (!box) {
+    return;
+  }
+
+  var status = box.querySelector("[aria-live]");
+  var pending = null;
+  box.hidden = false;
+
+  function signIn(conditional) {
+    if (pending) {
+      pending.abort();
+    }
+    var controller = new AbortController();
+    pending = controller;
+    return post(box.dataset.options, "", "application/x-www-form-urlencoded")
+      .then(function (options) {
+        var request = { publicKey: requestOptions(options), signal: controller.signal };
+        if (conditional) {
+          request.mediation = "conditional";
+        }
+        return navigator.credentials.get(request);
+      })
+      .then(function (credential) {
+        return post(box.dataset.finish, JSON.stringify(credentialJSON(credential)), "application/json");
+      })
+      .then(function (answer) {
+        window.location.assign(answer.location);
+      })
+      .catch(function (error) {
+        if (pending === controller && error.name !== "AbortError") {
+          say(status, error.message || "The passkey did not sign you in.");
+        }
+      });
+  }
+
+  box.querySelector("button").addEventListener("click", function () {
+    say(status, "");
+    signIn(false);
+  });
+
+  if (PublicKeyCredential.isConditionalMediationAvailable) {
+    PublicKeyCredential.isConditionalMediationAvailable().then(function (available) {
+      if (available && !pending) {
+        signIn(true);
+      }
+    });
+  }
 }
 
 function startAdding(form) {
@@ -84,6 +137,15 @@ function creationOptions(json) {
   return { publicKey: key };
 }
 
+function requestOptions(json) {
+  var key = json.publicKey;
+  key.challenge = bytes(key.challenge);
+  (key.allowCredentials || []).forEach(function (one) {
+    one.id = bytes(one.id);
+  });
+  return key;
+}
+
 function credentialJSON(credential) {
   var response = credential.response;
   var json = {
@@ -95,6 +157,11 @@ function credentialJSON(credential) {
   };
   if (response.attestationObject) {
     json.response.attestationObject = text(response.attestationObject);
+  }
+  if (response.authenticatorData) {
+    json.response.authenticatorData = text(response.authenticatorData);
+    json.response.signature = text(response.signature);
+    json.response.userHandle = response.userHandle ? text(response.userHandle) : null;
   }
   return json;
 }

@@ -5,6 +5,11 @@
 ## the app. Adding a passkey needs the current password, as a new password does: tried at most `CHALLENGE_ATTEMPTS`
 ## times in `CHALLENGE_WINDOW_MS` per person, counted in the table that the profile counts in, and checked in a hashing
 ## slot. The answers are private (no-store).
+##
+## The sign-in with a passkey is public (`AuthWeb.PUBLIC_PATHS`): its options are bound to a random value that the
+## start keeps in the session cookie of the browser, and its finish counts in the table of the password sign-in (per
+## address), then starts the same session that a password does. The starts are counted on their own, more loosely
+## (`SIGN_IN_STARTS` per address), since a sign-in page that offers the passkeys asks for options when it loads.
 
 import Bond from "pkg/bond/bond"
 import Webauthn from "pkg/webauthn/webauthn"
@@ -24,6 +29,8 @@ import {Config} from "../campfire/config"
 ## of the sign-in).
 CHALLENGE_ATTEMPTS = 10
 CHALLENGE_WINDOW_MS = 180_000
+## A browser may start this many passkey sign-ins from one address in `CHALLENGE_WINDOW_MS`.
+SIGN_IN_STARTS = 30
 
 ## The relying party of `config`, `none` when passkeys are off.
 def relying_party(config: Config) -> Optional[Webauthn.RelyingParty]
@@ -31,26 +38,41 @@ def relying_party(config: Config) -> Optional[Webauthn.RelyingParty]
 end
 
 ## Adds the routes of the passkeys of the profile to `app` when `config` has a relying party. `slots` bounds the hashing
-## with the sign-in and the profile, and `attempts` is the profile's count of tries of the current password.
+## with the sign-in and the profile, `attempts` is the profile's count of tries of the current password, and `sign_ins`
+## the password sign-in's count of posts per address.
 def add(
   app: Bond.App,
   config: Config,
   pool: Database.Pool,
   slots: ATS[String, Int],
   attempts: ATS[String, Int],
+  sign_ins: ATS[String, Int],
 ) -> Bond.App
   found = relying_party(config)
   return app if found.none?
 
-  env = Env(rp: found.unwrap!, config: config, pool: pool, slots: slots, attempts: attempts)
+  env = Env(
+    rp: found.unwrap!,
+    config: config,
+    pool: pool,
+    slots: slots,
+    attempts: attempts,
+    sign_ins: sign_ins,
+    starts: RateLimit.new(),
+  )
+
   on_post_options = Blocks.handler do |conn| start(conn, env) end
   on_post_passkeys = Blocks.handler do |conn| finish(conn, env) end
   on_post_passkey = Blocks.handler do |conn| post_passkey(conn, env) end
+  on_post_sign_in_options = Blocks.handler do |conn| start_sign_in(conn, env) end
+  on_post_sign_in = Blocks.handler do |conn| finish_sign_in(conn, env) end
 
   app
     |> Bond.post(Routes.PASSKEY_OPTIONS, on_post_options)
     |> Bond.post(Routes.PASSKEYS, on_post_passkeys)
     |> Bond.post(Routes.PASSKEY, on_post_passkey)
+    |> Bond.post(Routes.SESSION_PASSKEY_OPTIONS, on_post_sign_in_options)
+    |> Bond.post(Routes.SESSION_PASSKEY, on_post_sign_in)
     |> Bond.delete(Routes.PASSKEY) do |conn| remove(conn, env) end
 end
 
@@ -63,6 +85,8 @@ CHALLENGE_PROBLEM = "Enter your current password to add a passkey"
 NOT_ADDED = "The passkey was not added. Try again."
 ME = "me"
 JSON_TYPE = "application/json"
+NOT_SIGNED_IN = "That passkey did not sign you in. Try again, or use your password."
+SECRET_KEY = "passkey_sign_in"
 
 struct Env
   rp: Webauthn.RelyingParty
@@ -70,6 +94,8 @@ struct Env
   pool: Database.Pool
   slots: ATS[String, Int]
   attempts: ATS[String, Int]
+  sign_ins: ATS[String, Int]
+  starts: ATS[String, Int]
 end
 
 # Checks the name, then the current password (counted, in a hashing slot), then starts the ceremony.
@@ -105,7 +131,7 @@ def start(conn: Bond.Conn, env: Env) -> Result[Bond.Conn]
 
   case options
     none -> ok(not_found(conn))
-    some(json) -> ok(AuthWeb.private_page(Bond.header(Bond.text(conn, 200, json), "content-type", JSON_TYPE)))
+    some(json) -> ok(json_text(conn, json))
   end
 end
 
@@ -123,6 +149,41 @@ def finish(conn: Bond.Conn, env: Env) -> Result[Bond.Conn]
   case added
     Passkeys.Added.Added -> ok(answer(conn, 201, "location", Routes.profile_path()))
     _ -> ok(refused(conn, 422, NOT_ADDED))
+  end
+end
+
+# A new random value of this browser binds the options to it.
+def start_sign_in(conn: Bond.Conn, env: Env) -> Result[Bond.Conn]
+  wait = RateLimit.hit(env.starts, conn.remote_addr, Time.monotonic_ms(), SIGN_IN_STARTS, CHALLENGE_WINDOW_MS)
+  return ok(Bond.header(refused(conn, 429, TOO_MANY), "retry-after", wait.to_s)) if wait > 0
+
+  secret = OpenSSL.Random.hex(32)
+  options = try Database.with_connection(env.pool) do |db| Passkeys.start_sign_in(db, env.rp, secret) end
+  ok(json_text(Bond.set_session(conn, SECRET_KEY, secret), options))
+end
+
+# Counted with the password sign-in before anything is read. The session row is the one of a password sign-in.
+def finish_sign_in(conn: Bond.Conn, env: Env) -> Result[Bond.Conn]
+  now = Time.monotonic_ms()
+  wait = RateLimit.hit(env.sign_ins, conn.remote_addr, now, AuthWeb.SIGN_IN_ATTEMPTS, AuthWeb.SIGN_IN_WINDOW_MS)
+  return ok(Bond.header(refused(conn, 429, TOO_MANY), "retry-after", wait.to_s)) if wait > 0
+
+  secret = Bond.get_session(conn, SECRET_KEY).unwrap_or("")
+  return ok(refused(conn, 422, NOT_SIGNED_IN)) if secret.empty?
+
+  credential = try Bond.body_text(conn)
+  agent = Bond.request_header(conn, "user-agent").unwrap_or("")
+  token = try Database.with_connection(env.pool) do |db|
+    person = try Passkeys.finish_sign_in(db, env.rp, secret, credential)
+    case person
+      some(id) -> Auth.open_session(db, id, agent, conn.remote_addr)
+      none -> ok(none)
+    end
+  end
+
+  case token
+    some(value) -> ok(answer(AuthWeb.start_session(conn, value), 200, "location", Routes.HOME))
+    none -> ok(refused(conn, 422, NOT_SIGNED_IN))
   end
 end
 
@@ -160,6 +221,10 @@ def own_person(conn: Bond.Conn) -> Result[Optional[Auth.User]]
   return ok(none) if id != ME and id != "#{user.unwrap!.id}"
 
   ok(user)
+end
+
+def json_text(conn: Bond.Conn, json: String) -> Bond.Conn
+  AuthWeb.private_page(Bond.header(Bond.text(conn, 200, json), "content-type", JSON_TYPE))
 end
 
 def not_found(conn: Bond.Conn) -> Bond.Conn = Bond.text(conn, 404, Routes.MISSING)

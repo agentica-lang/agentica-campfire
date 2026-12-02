@@ -58,6 +58,7 @@ def build(
   slots = Slots.new()
   bans = BanFlag.new()
   challenges = RateLimit.new()
+  sign_ins = RateLimit.new()
   on_get_home = Blocks.handler do |conn| RoomsWeb.home(conn, pool) end
   on_get_health = Blocks.handler do |conn| health(conn, schema_version) end
   on_get_up = Blocks.handler do |conn| up(conn) end
@@ -66,7 +67,7 @@ def build(
 
   Bond.app()
     |> Bond.uploads(upload_options(config))
-    |> AuthWeb.add(config, pool, mailer, cable.hub, slots, bans, pages)
+    |> AuthWeb.add(config, pool, mailer, cable.hub, slots, bans, sign_ins, pages)
     |> CableWeb.add(cable, config)
     |> RoomsWeb.add(pool, cable, messages, pages, config.secure_cookies, config.max_message_length, hooks, storage)
     |> AttachmentsWeb.add(pool, storage)
@@ -80,7 +81,7 @@ def build(
     |> AvatarsWeb.add(pool, pages, avatar_key(config), config.storage_dir)
     |> AutocompletableWeb.add(pool, avatar_key(config))
     |> ProfilesWeb.add(config, pool, slots, avatar_key(config), cable.hub, challenges)
-    |> PasskeysWeb.add(config, pool, slots, challenges)
+    |> PasskeysWeb.add(config, pool, slots, challenges, sign_ins)
     |> PwaWeb.add(pool, config.assets_dir)
     |> TransfersWeb.add(config, pool)
     |> Bond.static(Routes.ASSETS, config.assets_dir, STYLESHEET_MAX_BYTES, 0, true, early: true)
