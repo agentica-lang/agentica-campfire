@@ -83,7 +83,7 @@ tools/          keys_check.js and room_check.js: the by-hand browser checks of t
 bench/          run.sh runs basecamp/once-campfire-verification on the app in a Debian container (README.md there);
                 harness.patch is the local patch of the harness (agentica among its apps)
 docs/           what the app does, one file per topic; plan.md is the plan and the phases
-agentica.toml   the manifest; Bond, agentica-db, bond-channels, jobs, s3, smtp and password are pinned by tag (`pool` comes with `db` and is forced to a tag that 0.40 reads), agentica.lock has their hashes
+agentica.toml   the manifest; Bond, agentica-db, bond-channels, jobs, s3, smtp and password are pinned by tag (`pool` comes with `db`), agentica.lock has their hashes
 ```
 
 ## Commands
@@ -96,9 +96,8 @@ agentica.toml   the manifest; Bond, agentica-db, bond-channels, jobs, s3, smtp a
   with its sha256 (the `version` and `sha256` inputs of `agentica-lang/setup-agentica` in `.github/workflows/ci.yml`;
   bump the `AGENTICA_VERSION` and `AGENTICA_SHA256` ARGs of the `Dockerfile` with them).
 - To move Bond, agentica-db, bond-channels, jobs, s3, smtp or password: change `tag` in `agentica.toml` and run `agentica update bond` (or `db`, `channels`, `jobs`, `s3`, `smtp`, `password`), commit the lock.
-  Keep Bond's tag the one that bond-channels asks for; if they differ, `override = true` on `bond` forces the tag. `pool` is
-  pinned with `override = true` too: agentica-db 0.13.0 asks for pool-0.1.3, which Agentica 0.40 cannot import; drop the
-  line when a release of agentica-db asks for pool-0.2.0 or later.
+  Keep Bond's tag the one that bond-channels asks for; if they differ, `override = true` on `bond` forces the tag. `pool` comes with agentica-db
+  (0.14.0 asks for pool-0.2.0, which Agentica 0.40 reads); the app does not import it.
   A new dependency is `agentica add NAME URL --tag TAG`.
 
 ## Rules
