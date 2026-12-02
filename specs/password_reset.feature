@@ -24,7 +24,7 @@ Feature: Password reset
     And the body contains "name=\"email\" type=\"email\""
     And the body does not contain "type=\"password\""
 
-  Scenario: The link in the email sets a new password, signs the person in and ends the other sessions
+  Scenario: The link in the email sets a new password, signs the person in, and ends the other sessions and the passkeys
     When I post to "/password_reset" the form:
       | email | ana@example.com |
     Then the status is 200
@@ -35,10 +35,12 @@ Feature: Password reset
     And the header "referrer-policy" is "same-origin"
     And the header "cache-control" is "no-store"
     And the body contains "name=\"password\" type=\"password\""
+    And I run the sql "insert into passkeys (user_id, name, credential_id, user_handle, passkey) values (1, 'Laptop', 'c', 'h', '{}')"
     When I set the password "a brand new password" with the token of the link
     Then the status is 302
     And the header "location" is "/"
     And the header "set-cookie" contains "session_token="
+    And the query "select count(*) from passkeys" gives 0
     When I get "/users/me/sidebar"
     Then the status is 200
     And the body contains "Signed in as Ana"

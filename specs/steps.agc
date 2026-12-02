@@ -155,6 +155,7 @@ def main() -> Void
     BDD.step("{string} asks Rooms to delete the room {int} while a message is posted in between", &ask_delete_between),
     BDD.step("{string} takes the room {int} away and deletes {int} of its messages", &ask_delete_some),
     BDD.step("the passkey of user {int} is the credential of my authenticator", &passkey_is_mine),
+    BDD.step("user {int} has a passkey with the credential of my authenticator", &passkey_taken),
   ]
 
   BDD.run(
@@ -181,6 +182,18 @@ def passkey_is_mine(ctx: BDD.Context, args: List[String]) -> BDD.Context
   stored = Webauthn.credential_id(value_text(found[0].get("passkey", Db.Value.Null))).unwrap!
   mine = PasskeySteps.credential_id(ctx)
   BDD.assert(ctx, column == mine and stored == mine, "stored #{column} and #{stored}, made #{mine}")
+end
+
+def passkey_taken(ctx: BDD.Context, args: List[String]) -> BDD.Context
+  outcome = with_database(ctx) do |conn|
+    Db.execute(
+      conn,
+      "insert into passkeys (user_id, name, credential_id, user_handle, passkey) values (?, 'Theirs', ?, 'h', '{}')",
+      [Db.Value.Int(args[0].to_i!), Db.Value.Text(PasskeySteps.credential_id(ctx))],
+    )
+  end
+
+  BDD.assert(ctx, outcome.ok?, "the insert failed: #{outcome.message}")
 end
 
 def start_on_file(ctx: BDD.Context, args: List[String]) -> BDD.Context

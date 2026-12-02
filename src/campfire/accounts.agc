@@ -6,6 +6,7 @@
 ## at the same time leave one of them standing: the second finds the first one inactive.
 
 import Db from "pkg/db/db"
+import Passkeys from "passkeys"
 import Rooms from "rooms"
 import Rails from "repo/rails"
 import {int_of, text_of} from "repo/rows"
@@ -281,8 +282,7 @@ def deactivate_in(tx: Db.Connection, actor_id: Int, user_id: Int) -> Result[Chan
   id = Db.Value.Int(user_id)
   try Db.execute(tx, "delete from sessions where user_id = ?", [id])
   try Db.execute(tx, "delete from password_resets where user_id = ?", [id])
-  try Db.execute(tx, "delete from passkeys where user_id = ?", [id])
-  try Db.execute(tx, "delete from passkey_challenges where user_id = ?", [id])
+  try Passkeys.forget(tx, user_id)
   try Db.execute(tx, "delete from push_subscriptions where user_id = ?", [id])
   try Db.execute(tx, "delete from searches where user_id = ?", [id])
   try Rooms.leave_shared_rooms(tx, user_id)

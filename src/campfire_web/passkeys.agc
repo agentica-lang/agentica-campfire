@@ -20,7 +20,8 @@ import Routes from "routes"
 import Slots from "../campfire/slots"
 import {Config} from "../campfire/config"
 
-## A person may try their current password this many times in this long, here and on the profile together.
+## A person may try their current password this many times in this long, here and on the profile together (Rails' `rate_limit`
+## of the sign-in).
 CHALLENGE_ATTEMPTS = 10
 CHALLENGE_WINDOW_MS = 180_000
 
@@ -103,7 +104,7 @@ def start(conn: Bond.Conn, env: Env) -> Result[Bond.Conn]
   end
 
   case options
-    none -> ok(Bond.redirect(conn, Routes.SIGN_IN))
+    none -> ok(not_found(conn))
     some(json) -> ok(AuthWeb.private_page(Bond.header(Bond.text(conn, 200, json), "content-type", JSON_TYPE)))
   end
 end
@@ -121,7 +122,6 @@ def finish(conn: Bond.Conn, env: Env) -> Result[Bond.Conn]
 
   case added
     Passkeys.Added.Added -> ok(answer(conn, 201, "location", Routes.profile_path()))
-    Passkeys.Added.Gone -> ok(Bond.redirect(conn, Routes.SIGN_IN))
     _ -> ok(refused(conn, 422, NOT_ADDED))
   end
 end
@@ -149,12 +149,14 @@ def remove(conn: Bond.Conn, env: Env) -> Result[Bond.Conn]
   ok(Bond.redirect(conn, Routes.profile_path()))
 end
 
-# The person who is signed in, when `:id` is theirs (`me` or their id); `none` for another user's path.
+# The person who is signed in, when `:id` is theirs (`me` or their id); `none` for another user's path, and without a
+# session token, to which a challenge is bound.
 def own_person(conn: Bond.Conn) -> Result[Optional[Auth.User]]
   user = try AuthWeb.assigned_user(conn)
   return ok(none) if user.none?
 
   id = Bond.param(conn, "id").unwrap_or("")
+  return ok(none) if AuthWeb.session_token(conn).empty?
   return ok(none) if id != ME and id != "#{user.unwrap!.id}"
 
   ok(user)

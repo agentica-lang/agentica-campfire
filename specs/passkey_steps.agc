@@ -19,6 +19,7 @@ def steps() -> List[BDD.Step]
     BDD.step("my authenticator answers the passkey options", &answer_options),
     BDD.step("my authenticator answers the passkey options for the relying party {string}", &answer_for_rp),
     BDD.step("I send the same passkey answer again", &send_again),
+    BDD.step("I send a passkey answer of {int} bytes", &send_big),
     BDD.step("another authenticator answers the same passkey options", &other_answers),
     BDD.step("the options ask for a resident key and user verification", &options_ask_resident),
     BDD.step("the options exclude the credential of my authenticator", &options_exclude_mine),
@@ -83,6 +84,10 @@ end
 
 def send_again(ctx: BDD.Context, _args: List[String]) -> BDD.Context
   HttpSteps.post_json(ctx, PASSKEYS_PATH, text_of(ctx, KEY_SENT))
+end
+
+def send_big(ctx: BDD.Context, args: List[String]) -> BDD.Context
+  HttpSteps.post_json(ctx, PASSKEYS_PATH, "x" * args[0].to_i!)
 end
 
 def options_ask_resident(ctx: BDD.Context, _args: List[String]) -> BDD.Context

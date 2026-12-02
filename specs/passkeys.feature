@@ -34,7 +34,7 @@ Feature: Adding and deleting passkeys on the profile
     When I ask to add a passkey named "Phone" with the password "another long password"
     Then the options exclude the credential of my authenticator
 
-  Scenario Outline: A start that does not do is refused before any challenge
+  Scenario Outline: A start that does not work is refused before any challenge
     When I ask to add a passkey named "<name>" with the password "<password>"
     Then the status is 422
     And the query "select count(*) from passkey_challenges" gives 0
@@ -44,6 +44,35 @@ Feature: Adding and deleting passkeys on the profile
       | Laptop                                              | wrong password        |
       |                                                     | another long password |
       | A name that is much longer than fifty characters... | another long password |
+
+  Scenario: A start on another person's path, too many wrong passwords and an oversized answer are refused
+    When I post to "/users/1/passkey_options" the form:
+      | name               | Laptop                |
+      | password_challenge | another long password |
+    Then the status is 404
+    When I ask to add a passkey named "Laptop" with the password "another long password"
+    And I send a passkey answer of 20000 bytes
+    Then the status is 422
+    And the query "select count(*) from passkey_challenges" gives 0
+    When I ask to add a passkey named "Laptop" with the password "wrong password"
+    And I ask to add a passkey named "Laptop" with the password "wrong password"
+    And I ask to add a passkey named "Laptop" with the password "wrong password"
+    And I ask to add a passkey named "Laptop" with the password "wrong password"
+    And I ask to add a passkey named "Laptop" with the password "wrong password"
+    And I ask to add a passkey named "Laptop" with the password "wrong password"
+    And I ask to add a passkey named "Laptop" with the password "wrong password"
+    And I ask to add a passkey named "Laptop" with the password "wrong password"
+    And I ask to add a passkey named "Laptop" with the password "wrong password"
+    And I ask to add a passkey named "Laptop" with the password "another long password"
+    Then the status is 429
+    And the header "retry-after" is a whole number from 1 to 180
+
+  Scenario: A credential that someone already has is refused
+    Given user 3 has a passkey with the credential of my authenticator
+    When I ask to add a passkey named "Laptop" with the password "another long password"
+    And my authenticator answers the passkey options
+    Then the status is 422
+    And the query "select count(*) from passkeys" gives 1
 
   Scenario Outline: A credential for another origin or relying party is refused
     Given my authenticator signs for "<origin>"
@@ -95,10 +124,15 @@ Feature: Adding and deleting passkeys on the profile
     And the header "location" is "/users/me/profile"
     And the query "select count(*) from passkeys" gives 0
 
-  Scenario: Deactivating a person deletes their passkeys
+  Scenario Outline: Deactivating or banning a person deletes their passkeys
     When I ask to add a passkey named "Laptop" with the password "another long password"
     And my authenticator answers the passkey options
     And I sign in as "ana@example.com"
-    And I post to "/users/2/deactivate" the form:
+    And I post to "/users/2/<action>" the form:
       | x | y |
     Then the query "select count(*) from passkeys where user_id = 2" gives 0
+
+    Examples:
+      | action     |
+      | deactivate |
+      | ban        |

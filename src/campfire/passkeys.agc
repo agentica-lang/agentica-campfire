@@ -37,7 +37,8 @@ enum Added
 end
 
 ## The relying party of the app: its id is the host of `base_url` and its origin `base_url` itself. `none` without a
-## base url, or with an IP address for a host (WebAuthn needs a domain): passkeys are then off.
+## base url, or when the host is not a domain (WebAuthn needs one): an IP address, or a last label that is empty or
+## starts with a digit, which browsers read as an IPv4 number. Passkeys are then off.
 def relying_party(base_url: String, name: String) -> Optional[Webauthn.RelyingParty]
   return none if base_url.empty?
 
@@ -48,7 +49,7 @@ def relying_party(base_url: String, name: String) -> Optional[Webauthn.RelyingPa
   return none if authority.start_with?("[")
 
   host = authority.split(":")[0].downcase
-  return none if host.empty? or ip_v4?(host)
+  return none if not domain?(host)
 
   some(Webauthn.RelyingParty(id: host, origin: base_url, name: name))
 end
@@ -151,6 +152,14 @@ def finish_registration(
   Db.transaction(conn) do |tx| insert_passkey(tx, user_id, challenge, credential_id, passkey) end
 end
 
+## Deletes every passkey and challenge of `user_id`: a deactivation, a ban and a password reset do, so a passkey added
+## by someone who had the password does not outlive the way back in.
+def forget(tx: Db.Connection, user_id: Int) -> Result[Void]
+  try Db.execute(tx, "delete from passkeys where user_id = ?", [Db.Value.Int(user_id)])
+  try Db.execute(tx, "delete from passkey_challenges where user_id = ?", [Db.Value.Int(user_id)])
+  ok()
+end
+
 ## Deletes the passkey `id` of `user_id`; false when the person has no such passkey (another person's is not theirs).
 def remove(conn: Db.Connection, user_id: Int, id: Int) -> Result[Bool]
   deleted = try Db.execute(
@@ -174,10 +183,11 @@ struct Challenge
   state: String
 end
 
-# Four numbers with dots: an IPv4 address, which is not a domain.
-def ip_v4?(host: String) -> Bool
-  parts = host.split(".")
-  parts.size == 4 and parts.all? do |part| not part.empty? and part.to_i.ok? end
+# A top-level label never starts with a digit, and one that does makes the host an IPv4 address for a browser.
+def domain?(host: String) -> Bool
+  labels = host.split(".")
+  last = labels[labels.size - 1]
+  not last.empty? and not "0123456789".include?(last.slice(0, 1))
 end
 
 # Stores a challenge under `binding`, replacing one there, and sweeps the challenges that no longer work.
@@ -238,7 +248,8 @@ def take_challenge(conn: Db.Connection, binding: String) -> Result[Optional[Chal
 end
 
 # The insert reads `status` itself, so a person deactivated since the start gets no passkey; a known credential ID is
-# refused, whoever has it.
+# refused, whoever has it, and so is a user handle other than the person's (two ceremonies started before either
+# finished), so a person keeps one handle.
 def insert_passkey(
   tx: Db.Connection,
   user_id: Int,
@@ -248,6 +259,14 @@ def insert_passkey(
 ) -> Result[Added]
   known = try Db.query(tx, "select 1 from passkeys where credential_id = ?", [Db.Value.Text(credential_id)])
   return ok(Added.Refused) if not known.empty?
+
+  handles = try Db.query(
+    tx,
+    "select 1 from passkeys where user_id = ? and user_handle <> ?",
+    [Db.Value.Int(user_id), Db.Value.Text(challenge.user_handle)],
+  )
+
+  return ok(Added.Refused) if not handles.empty?
 
   inserted = try Db.execute(
     tx,

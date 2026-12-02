@@ -66,9 +66,6 @@ FIELD_EMAIL = "user[email_address]"
 FIELD_PASSWORD = "user[password]"
 FIELD_BIO = "user[bio]"
 FIELD_CHALLENGE = "user[password_challenge]"
-# A person may try their current password this many times in this long (Rails' `rate_limit` of the sign-in).
-CHALLENGE_ATTEMPTS = 10
-CHALLENGE_WINDOW_MS = 180_000
 TOO_MANY = "Too many attempts, try again later"
 # The `:id` that the links use for the person who is signed in.
 ME = "me"
@@ -247,7 +244,14 @@ def new_digest(conn: Bond.Conn, env: Env, person: Auth.User, form: Form) -> Resu
   password = form.password.unwrap_or("")
   return ok(Hashed.Digest(none)) if password.empty?
 
-  wait = RateLimit.hit(env.attempts, "user:#{person.id}", Time.monotonic_ms(), CHALLENGE_ATTEMPTS, CHALLENGE_WINDOW_MS)
+  wait = RateLimit.hit(
+    env.attempts,
+    "user:#{person.id}",
+    Time.monotonic_ms(),
+    PasskeysWeb.CHALLENGE_ATTEMPTS,
+    PasskeysWeb.CHALLENGE_WINDOW_MS,
+  )
+
   return ok(Hashed.Refused(Answer.Limited(try refusal(env, person, form, TOO_MANY), wait))) if wait > 0
 
   if not Slots.take?(env.slots, AuthWeb.MAX_HASHES)
