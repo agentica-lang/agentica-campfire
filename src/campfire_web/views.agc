@@ -617,7 +617,7 @@ end
 def new_boost(room_id: Int, message_id: Int, text: String, note: String) -> String
   body = <<~EAG
     <%@ escape &Bond.escape %>
-    <main id="main">
+    <main id="main" class="standalone">
       <h1>Boost</h1>
     <% if not note.empty? %>
       <p role="alert"><%= note %></p>
@@ -907,7 +907,7 @@ end
 def first_run(name: String, email: String, message: String) -> String
   body = <<~EAG
     <%@ escape &Bond.escape %>
-    <main id="main">
+    <main id="main" class="standalone">
       <%== logo() %>
       <h1>Welcome to <%= NAME %></h1>
       <p>Make the first account. It will be the administrator.</p>
@@ -939,7 +939,7 @@ end
 def sign_in(email: String, message: String, can_reset: Bool) -> String
   body = <<~EAG
     <%@ escape &Bond.escape %>
-    <main id="main">
+    <main id="main" class="standalone">
       <%== logo() %>
       <h1>Sign in to <%= NAME %></h1>
     <% if not message.empty? %>
@@ -969,7 +969,7 @@ end
 def forgot_password() -> String
   body = <<~EAG
     <%@ escape &Bond.escape %>
-    <main id="main">
+    <main id="main" class="standalone">
       <h1>Reset your password</h1>
       <p>Enter the email of your account and we will send you a link to choose a new password.</p>
       <form method="post" action="<%= Routes.PASSWORD_RESET %>">
@@ -990,7 +990,7 @@ end
 def reset_requested() -> String
   body = <<~EAG
     <%@ escape &Bond.escape %>
-    <main id="main">
+    <main id="main" class="standalone">
       <h1>Check your email</h1>
       <p>If an account has that email, we sent a link to reset its password.</p>
       <p><a href="<%= Routes.SIGN_IN %>">Back to sign in</a></p>
@@ -1004,7 +1004,7 @@ end
 def reset_password(token: String, message: String) -> String
   body = <<~EAG
     <%@ escape &Bond.escape %>
-    <main id="main">
+    <main id="main" class="standalone">
       <h1>Choose a new password</h1>
     <% if not message.empty? %>
       <p role="alert"><%= message %></p>
@@ -1026,7 +1026,7 @@ end
 def transfer_link(url: String, qr_svg: String) -> String
   body = <<~EAG
     <%@ escape &Bond.escape %>
-    <main id="main">
+    <main id="main" class="standalone">
       <h1>Sign in on another device</h1>
       <p>Open this link, or scan the code, on the other device. It works once, for 15 minutes. Do not share it: it signs
         in as you.</p>
@@ -1045,7 +1045,7 @@ end
 def transfer_form(path: String) -> String
   body = <<~EAG
     <%@ escape &Bond.escape %>
-    <main id="main">
+    <main id="main" class="standalone">
       <h1>Sign in</h1>
       <form method="post" action="<%= path %>">
         <input name="_method" type="hidden" value="<%= Routes.METHOD_PUT %>">
@@ -1086,7 +1086,7 @@ end
 def reset_link_gone() -> String
   body = <<~EAG
     <%@ escape &Bond.escape %>
-    <main id="main">
+    <main id="main" class="standalone">
       <h1>This link does not work</h1>
       <p>It may have been used already, or it may have expired.</p>
       <p><a href="<%= Routes.PASSWORD_RESET_NEW %>">Ask for a new link</a></p>
@@ -1115,7 +1115,7 @@ end
 def join(code: String, name: String, email: String, message: String) -> String
   body = <<~EAG
     <%@ escape &Bond.escape %>
-    <main id="main">
+    <main id="main" class="standalone">
       <%== logo() %>
       <h1>Join <%= NAME %></h1>
       <p>Make your account.</p>
@@ -1331,7 +1331,7 @@ end
 def busy(message: String) -> String
   body = <<~EAG
     <%@ escape &Bond.escape %>
-    <main id="main">
+    <main id="main" class="standalone">
       <h1><%= NAME %></h1>
       <p role="alert"><%= message %></p>
     </main>

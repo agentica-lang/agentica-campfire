@@ -104,3 +104,13 @@ Feature: The stylesheet and the script
   Scenario: The room page has no logo
     When I get "/rooms/1"
     Then the body does not contain "<picture>"
+
+  Scenario: A page with no sidebar carries the mark that centres it, and the stylesheet does not need it to be the only child of the body
+    When I get "/users"
+    Then the body does not contain "standalone"
+    When the browser has no cookies
+    And I get "/session/new"
+    Then the body contains "<main id=\"main\" class=\"standalone\">"
+    When I get the stylesheet that the page links
+    Then the body contains "main.standalone"
+    And the body does not contain "only-child"

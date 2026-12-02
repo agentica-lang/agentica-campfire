@@ -21,12 +21,13 @@ body:has(main.room) {
   grid-template-rows: minmax(0, 1fr);
 }
 
-// Pages with no sidebar (first run, sign in, join, reset): one centred card.
-body:has(> main:only-child) {
+// Pages with no sidebar (first run, sign in, join, reset): one centred card. The views mark them with `.standalone`
+// (`:only-child` breaks when a browser extension, such as a password manager, adds elements to the body).
+body:has(> main.standalone) {
   background: var(--bg-canvas);
 }
 
-body > main:only-child {
+body > main.standalone {
   grid-column: 1 / -1;
   align-self: start;
   width: min(100% - 2 * var(--s-4), 26rem);
@@ -89,7 +90,7 @@ main .meta {
     padding: 0;
   }
 
-  body > main:only-child {
+  body > main.standalone {
     margin-top: var(--s-5);
     padding: var(--s-5) var(--s-4);
   }

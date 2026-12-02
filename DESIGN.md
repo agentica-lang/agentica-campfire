@@ -59,7 +59,8 @@ Spacing scale (`--s-*`): 0.25, 0.5, 0.75, 1, 1.5, 2 rem. Radius: `--r-sm` 0.375r
 ## Layout
 
 - Wide: a sidebar of `clamp(14rem, 22vw, 18rem)`, sticky and full height, then the main column. Pages with no sidebar
-  (first run, sign in, join, reset) are one 26rem card, centred. First run, sign in and join show the logo above the
+  (first run, sign in, join, reset) are one 26rem card, centred. The view marks them with `<main class="standalone">`,
+  not `:only-child`, since a browser extension may add elements to the body. First run, sign in and join show the logo above the
   form: a `<picture>` of the light file with a dark `<source>` under `prefers-color-scheme: dark`, 704 by 413 pixels
   (twice the 22rem inside the card), as wide as the card and never wider than the screen. The files keep their own
   background, so the image is a rounded tile (`--r-md`) in the card.
