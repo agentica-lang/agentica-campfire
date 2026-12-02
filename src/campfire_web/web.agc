@@ -61,8 +61,7 @@ def build(
   on_after_revalidate = Blocks.handler do |conn| revalidate(conn) end
   on_not_found_text = Blocks.handler do |conn| ok(Bond.text(conn, 404, Routes.MISSING)) end
 
-  (
-    Bond.app()
+  Bond.app()
     |> Bond.uploads(upload_options(config))
     |> AuthWeb.add(config, pool, mailer, cable.hub, slots, bans, pages)
     |> CableWeb.add(cable, config)
@@ -87,7 +86,6 @@ def build(
     |> Bond.after(on_after_revalidate)
     |> Bond.not_found(on_not_found_text)
     |> Bond.on_error() do |conn, message| ok(Failure.answer(conn, message)) end
-  )
 end
 
 ## Where the files of a form are received (a folder of the storage folder, so a file moves into its place with a

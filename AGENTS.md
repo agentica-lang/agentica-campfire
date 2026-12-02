@@ -83,7 +83,7 @@ tools/          keys_check.js and room_check.js: the by-hand browser checks of t
 bench/          run.sh runs basecamp/once-campfire-verification on the app in a Debian container (README.md there);
                 harness.patch is the local patch of the harness (agentica among its apps)
 docs/           what the app does, one file per topic; plan.md is the plan and the phases
-agentica.toml   the manifest; Bond, agentica-db, bond-channels, jobs, s3, smtp and password are pinned by tag (`pool` comes with `db`, which pins it by tag), agentica.lock has their hashes
+agentica.toml   the manifest; Bond, agentica-db, bond-channels, jobs, s3, smtp and password are pinned by tag (`pool` comes with `db` and is forced to a tag that 0.40 reads), agentica.lock has their hashes
 ```
 
 ## Commands
@@ -92,11 +92,13 @@ agentica.toml   the manifest; Bond, agentica-db, bond-channels, jobs, s3, smtp a
   `make check`, `make test` and `make run` build the assets first (`make assets`). `make fmt-check`.
 - `make run` needs `CAMPFIRE_SESSION_SECRET` (32 bytes or more, from the environment, never committed; the
   specs draw their own).
-- Agentica 0.35.0 or later (`private`, the nested builtin names, `Error` records, `Time.DateTime`; jobs 0.2.0 needs 0.34.0, and Bond 0.15.0, bond-channels 0.6.2 and agentica-db 0.11.0 need 0.31.2; a C compiler for the native SQLite driver of agentica-db, built into the package cache on the first run; `make test` runs `agentica test --jobs $(JOBS)`, 4 files at once by default). CI pins it
+- Agentica 0.40.0 or later (Bond 0.16.0, bond-channels 0.7.0, jobs 0.4.0, s3 0.2.0, smtp 0.3.0, password 0.2.0 and pool 0.2.0 keep their modules in `src/`, which 0.40.0 reads; `private`, the nested builtin names, `Error` records, `Time.DateTime`; a C compiler for the native SQLite driver of agentica-db, built into the package cache on the first run; `make test` runs `agentica test --jobs $(JOBS)`, 4 files at once by default). CI pins it
   with its sha256 (the `version` and `sha256` inputs of `agentica-lang/setup-agentica` in `.github/workflows/ci.yml`;
   bump the `AGENTICA_VERSION` and `AGENTICA_SHA256` ARGs of the `Dockerfile` with them).
 - To move Bond, agentica-db, bond-channels, jobs, s3, smtp or password: change `tag` in `agentica.toml` and run `agentica update bond` (or `db`, `channels`, `jobs`, `s3`, `smtp`, `password`), commit the lock.
-  Keep Bond's tag the one that bond-channels asks for; if they differ, `override = true` on `bond` forces the tag.
+  Keep Bond's tag the one that bond-channels asks for; if they differ, `override = true` on `bond` forces the tag. `pool` is
+  pinned with `override = true` too: agentica-db 0.13.0 asks for pool-0.1.3, which Agentica 0.40 cannot import; drop the
+  line when a release of agentica-db asks for pool-0.2.0 or later.
   A new dependency is `agentica add NAME URL --tag TAG`.
 
 ## Rules

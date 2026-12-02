@@ -278,10 +278,7 @@ def location_gives(ctx: BDD.Context, args: List[String]) -> BDD.Context
 end
 
 def request(method: String, url: String, body: Bytes, headers: List[HTTP.Header]) -> Result[HTTP.Response]
-  client = try HTTP.client(HTTP.ClientOptions(max_body_bytes: CLIENT_MAX_BODY))
-  response = HTTP.request(client, method, url, body, headers)
-  HTTP.close_client(client)
-  response
+  HttpSteps.request(method, url, body, headers, CLIENT_MAX_BODY)
 end
 
 def requests_seen(ctx: BDD.Context) -> List[String]

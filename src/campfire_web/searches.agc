@@ -25,13 +25,11 @@ def add(app: Bond.App, pool: Database.Pool, pages: Optional[PageCache.Pages]) ->
   on_post_searches = Blocks.handler do |conn| remember(conn, pool) end
   on_post_searches_clear = Blocks.handler do |conn| post_clear(conn, pool) end
 
-  (
-    app
+  app
     |> Bond.get(Routes.SEARCHES, on_get_searches)
     |> Bond.post(Routes.SEARCHES, on_post_searches)
     |> Bond.post(Routes.SEARCHES_CLEAR, on_post_searches_clear)
     |> Bond.delete(Routes.SEARCHES_CLEAR) do |conn| clear(conn, pool) end
-  )
 end
 
 private

@@ -4,9 +4,9 @@
 
 # Change the version and the sha256 together, and the same pair in .github/workflows/ci.yml. The image is x86_64
 # only (the release archive of linux-x86_64).
-ARG AGENTICA_VERSION=0.35.0
+ARG AGENTICA_VERSION=0.40.0
 # From the SHA256SUMS of the release.
-ARG AGENTICA_SHA256=379b0494b84c89b121d089fab9b21879e939a4dd7e89661f6be34e70f13f6322
+ARG AGENTICA_SHA256=e1a2cf86af96533bafa8825b353515a9e465c16b5769a5db7998be464fa1c281
 # The major version of Node that builds the assets: the one of .nvmrc (CI uses that file).
 ARG NODE_VERSION=22
 
