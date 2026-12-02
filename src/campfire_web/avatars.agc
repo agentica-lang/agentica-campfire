@@ -265,7 +265,7 @@ def replayed(conn: Bond.Conn, file: KeptFile) -> Bond.Conn
     return with_headers(Bond.bytes(conn, 304, "".bytes), file.not_modified)
   end
 
-  with_headers(Bond.bytes(conn, 200, file.body), file.headers)
+  with_headers(Bond.bytes(conn, 200, file.body).with(response_length: some(file.body.size)), file.headers)
 end
 
 # The answer with `headers` in place of the headers of the same names (all of them in `REPLAYED`, in lowercase).
@@ -274,7 +274,8 @@ def with_headers(conn: Bond.Conn, headers: List[HTTP.Header]) -> Bond.Conn
   conn.with(response_headers: List.concat(others, headers))
 end
 
-# The weak comparison of `If-None-Match` (a `W/` before a tag of the request is dropped), as Bond makes it.
+# The weak comparison of `If-None-Match` (a `W/` before a tag of the request is dropped), as Bond's private
+# `matches?` of `files.agc` makes it.
 def matches?(header: String, tag: String) -> Bool
   return false if tag.empty?
 
@@ -298,7 +299,14 @@ def keep(files: Files, path: String, answered: Bond.Conn) -> Void
   cost = answered.response_body.size + path.bytesize + ENTRY_OVERHEAD
   return if cost > store.max_bytes / 2
 
-  if store.used.add(USED, cost) > store.max_bytes
+  # A replaced entry (of an older version) gives its bytes back.
+  before = store.files.get(path)
+  freed = 0
+  if before.ok?
+    freed = before.unwrap!.body.size + path.bytesize + ENTRY_OVERHEAD
+  end
+
+  if store.used.add(USED, cost - freed) > store.max_bytes
     store.files.clear()
     store.used.put(USED, cost)
   end
