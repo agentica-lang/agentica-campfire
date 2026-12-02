@@ -166,6 +166,9 @@ end
 ## of the API and not a browser path with an odd shape (`/rooms/1//messages` is the messages of room 1, and
 ## `/rooms/1/messages/9`, the message 9, have `messages` where the key is).
 def bot_api?(path: String) -> Bool
+  # Every such path has the segment `messages`: the others are told apart without splitting them.
+  return false if not path.include?("/messages")
+
   parts = path.split("/").select do |part| not part.empty? end
   return false if parts.size < BOT_LIST_SEGMENTS or parts.size > BOT_BOOST_SEGMENTS
 
@@ -318,11 +321,14 @@ def require_sign_in(conn: Bond.Conn, pool: Database.Pool, pages: Optional[PageCa
   return ok(conn) if not token.empty? and lookup_in_handler?(conn)
 
   watched = conn
+  seen: Optional[String] = none
   if (conn.method == "GET" or conn.method == "HEAD") and not token.empty? and PageCache.cached?(conn.path)
-    watched = PageCache.watch(conn, pages)
+    version = PageCache.watch(conn, pages)
+    watched = version.conn
+    seen = version.seen
   end
 
-  user = try session_user(watched, pool, pages, token)
+  user = try session_user(pool, pages, token, seen)
   case user
     some(person) -> ok(Bond.assign(watched, USER_KEY, person))
     none -> ok(Bond.redirect(watched, try entry_path(pool)))
@@ -330,16 +336,16 @@ def require_sign_in(conn: Bond.Conn, pool: Database.Pool, pages: Optional[PageCa
 end
 
 # The person of the session with `token` ("" for no cookie, which is no person and reads nothing): the one kept for
-# the version of the database that the request was read at, else the one the database gives, which is then kept.
+# the version of the database that the request was read at (`seen`, as `PageCache.watch` gave it), else the one the
+# database gives, which is then kept.
 def session_user(
-  conn: Bond.Conn,
   pool: Database.Pool,
   pages: Optional[PageCache.Pages],
   token: String,
+  seen: Optional[String],
 ) -> Result[Optional[Auth.User]]
   return ok(none) if token.empty?
 
-  seen = PageCache.seen(conn)
   kept = PageCache.known_user(pages, seen, token)
   return ok(kept) if kept.some?
 
@@ -360,6 +366,8 @@ def public?(path: String) -> Bool
   return true if path.start_with?(ASSETS_PREFIX)
 
   # "/join/CODE" splits into "", "join" and the code, and "/session/transfers/TOKEN" into four.
+  return false if not path.start_with?("/join/") and not path.start_with?("/session/")
+
   parts = path.split("/")
   return false if parts.empty? or not parts[0].empty? or parts.last.empty?
 
