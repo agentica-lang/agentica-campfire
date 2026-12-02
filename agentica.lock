@@ -19,9 +19,9 @@ hash = "sha256:a972a746d950348c91f9d625b9727edaf147a5d2d74ce1484a7178aa2ddda9b9"
 [[package]]
 name = "db"
 git = "https://github.com/agentica-lang/agentica-db"
-tag = "0.13.0"
-commit = "9d8febbf171e6b4a9e11dda46d462d63fcd75285"
-hash = "sha256:e22f4b7be3bef79c9875ca10b157e6e31dbce390ac7440f54a39a1db24755d9b"
+tag = "0.14.0"
+commit = "34a0ac5c5779f09b2ee7bfa9661c802a8880cfca"
+hash = "sha256:d30e6781238c7988d1c665613d27525fbdc47dfdbb95c92dde8488aa2742fccf"
 
 [[package]]
 name = "jobs"
@@ -46,7 +46,6 @@ subdir = "pool"
 tag = "pool-0.2.0"
 commit = "1fb39f12b36d37cba1291404163113f37f66ee09"
 hash = "sha256:8bf56df7b7757c7084ae6a3deed4af1e0ba766c6cf748be287298a0ce09b62d3"
-override = true
 
 [[package]]
 name = "s3"
