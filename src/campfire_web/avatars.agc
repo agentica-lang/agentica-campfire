@@ -13,10 +13,11 @@
 ## version for these paths too (`PageCache.cached?`), so a repeat costs the read of the observer, the lookup of the
 ## token in the memo (`SignedId.Memo`), and takes no connection of the pool.
 ##
-## The bytes of a stored file are kept too (`Kept`), for the version of the database that they were read at: a repeat
-## at that version reads nothing from the disk. A file that goes from the disk while the database still names it is
-## sent until the next commit, then it is a 404. A request with `Range`, `If-Range` or `If-Modified-Since` alone, and
-## a file of more than one piece, are always answered from the disk.
+## The bytes of a stored file are kept too (`Kept`), by its path, so a repeat reads nothing from the disk. A path never
+## holds other bytes: the key of a blob is random and unique, a new picture is a new blob, and the app only reaches a
+## path that the database names at the version of the request. A file that goes from the disk outside the app while
+## the database still names it is still sent from memory. A request with `Range`, `If-Range` or `If-Modified-Since`
+## alone, and a file of more than one piece, are always answered from the disk.
 
 import Bond from "pkg/bond/bond"
 import HTTP from "std/http"
@@ -116,27 +117,19 @@ REPLAYED = Set.new([
 ])
 NOT_MODIFIED_HEADERS = Set.new(["etag", "last-modified", "content-type", "cache-control"])
 
-# The bytes of the stored files that were sent, by path, for the version of the database they were read at, at most
-# `max_bytes` in all (`used` counts them).
+# The bytes of the stored files that were sent, by path, at most `max_bytes` in all (`used` counts them).
 struct Kept
   files: ATS[String, KeptFile]
   used: ATS[String, Int]
   max_bytes: Int
 end
 
-# A file as it was sent: the version of the database, the headers of the answer that `REPLAYED` names and the body.
+# A file as it was sent: its tag, the headers of the answer that `REPLAYED` names, those of its 304, and the body.
 struct KeptFile
-  version: String
   etag: String
   headers: List[HTTP.Header]
   not_modified: List[HTTP.Header]
   body: Bytes
-end
-
-# The store of the files and the version of the request ("" when it has none, which keeps nothing).
-struct Files
-  kept: Optional[Kept]
-  version: String
 end
 
 def show(
@@ -153,17 +146,16 @@ def show(
     some(id) ->
       # The version is read before the database, so what is kept under it is that of the version or later.
       spot = PageCache.shared_spot(pages, PageCache.seen(conn), PageCache.AVATAR, id.to_s)
-      files = Files(kept: kept, version: PageCache.seen(conn).unwrap_or(""))
       known = recalled(spot)
-      return respond(conn, known.unwrap!, files) if known.some?
+      return respond(conn, known.unwrap!, kept) if known.some?
 
       answer = try Database.with_connection(pool) do |db| answer_for(db, id, storage_dir) end
       PageCache.remember(spot, encode(answer))
-      respond(conn, answer, files)
+      respond(conn, answer, kept)
   end
 end
 
-# An empty store of at most `max_bytes` of files, none without the cache of pages, which gives the version.
+# An empty store of at most `max_bytes` of files, none when the cache of pages is off (`CAMPFIRE_RESPONSE_CACHE_MB=0`).
 def kept_files(pages: Optional[PageCache.Pages], max_bytes: Int) -> Optional[Kept]
   return none if pages.none?
 
@@ -214,21 +206,21 @@ def stored(storage_dir: String, key: String, content_type: String) -> Answer
   end
 end
 
-def respond(conn: Bond.Conn, answer: Answer, files: Files) -> Result[Bond.Conn]
+def respond(conn: Bond.Conn, answer: Answer, kept: Optional[Kept]) -> Result[Bond.Conn]
   case answer
-    Answer.Stored(path, content_type) -> sent(conn, path, content_type, files)
+    Answer.Stored(path, content_type) -> sent(conn, path, content_type, kept)
     Answer.Initials(svg) -> ok(cached(Bond.header(Bond.html(conn, 200, svg), "content-type", SVG_TYPE)))
     Answer.Missing -> ok(missing(conn))
   end
 end
 
-# The kept bytes of the file when they were read at the version of the request, else the file from the disk.
-# `Bond.send_file` takes the type from the name of the file, which has none (the key), so it is set here.
-def sent(conn: Bond.Conn, path: String, content_type: String, files: Files) -> Result[Bond.Conn]
-  plain = replayable?(conn)
+# The kept bytes of the file, else the file from the disk. `Bond.send_file` takes the type from the name of the file,
+# which has none (the key), so it is set here.
+def sent(conn: Bond.Conn, path: String, content_type: String, kept: Optional[Kept]) -> Result[Bond.Conn]
+  plain = replayable?(conn) and kept.some?
   if plain
-    hit = kept_file(files, path)
-    return ok(replayed(conn, hit.unwrap!)) if hit.some?
+    hit = kept.unwrap!.files.get(path)
+    return ok(replayed(conn, hit.unwrap!)) if hit.ok?
   end
 
   file = Bond.send_file(conn, path)
@@ -236,7 +228,7 @@ def sent(conn: Bond.Conn, path: String, content_type: String, files: Files) -> R
 
   answered = cached(Bond.header(file.unwrap!, "content-type", content_type))
   if plain and answered.status == 200 and answered.response_stream.none?
-    keep(files, path, answered)
+    keep(kept.unwrap!, path, answered)
   end
 
   ok(answered)
@@ -247,15 +239,6 @@ def replayable?(conn: Bond.Conn) -> Bool
   return false if Bond.request_header(conn, "range").ok? or Bond.request_header(conn, "if-range").ok?
 
   Bond.request_header(conn, "if-none-match").ok? or not Bond.request_header(conn, "if-modified-since").ok?
-end
-
-def kept_file(files: Files, path: String) -> Optional[KeptFile]
-  return none if files.kept.none? or files.version.empty?
-
-  found = files.kept.unwrap!.files.get(path)
-  return none if not found.ok? or found.unwrap!.version != files.version
-
-  some(found.unwrap!)
 end
 
 # The answer of a kept file: a 304 when `If-None-Match` names its tag, as `Bond.send_file` answers, else the bytes.
@@ -289,17 +272,14 @@ def matches?(header: String, tag: String) -> Bool
   end
 end
 
-# Keeps the answer of a file for the version of the request, unless it would take more than half of the store. When
+# Keeps the answer of a file, unless it would take more than half of the store. When
 # the bytes would pass the budget the store is emptied first, as the static files of Bond are: the files that are
 # asked for again are read again once. The count can run high under concurrent misses, which only empties it early.
-def keep(files: Files, path: String, answered: Bond.Conn) -> Void
-  return if files.kept.none? or files.version.empty?
-
-  store = files.kept.unwrap!
+def keep(store: Kept, path: String, answered: Bond.Conn) -> Void
   cost = answered.response_body.size + path.bytesize + ENTRY_OVERHEAD
   return if cost > store.max_bytes / 2
 
-  # A replaced entry (of an older version) gives its bytes back.
+  # A replaced entry (two misses at once) gives its bytes back.
   before = store.files.get(path)
   freed = 0
   if before.ok?
@@ -321,7 +301,6 @@ def keep(files: Files, path: String, answered: Bond.Conn) -> Void
   end
 
   file = KeptFile(
-    version: files.version,
     etag: tag,
     headers: headers,
     not_modified: headers.select do |field| NOT_MODIFIED_HEADERS.include?(field.name) end,

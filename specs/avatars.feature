@@ -84,7 +84,7 @@ Feature: Avatars
     Then the status is 302
     And the header "location" is "/session/new"
 
-  Scenario: The bytes of a file are kept for the version of the database, and a file that goes is a 404 after a commit
+  Scenario: The bytes of a file are kept by its path, so a file that goes from the disk outside the app is still sent
     Given the avatar that Rails stored for the user 1
     When I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
     And I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
@@ -95,8 +95,8 @@ Feature: Avatars
     And the body is a WebP image
     When I run the sql "update users set name = 'Ana B' where id = 1"
     And I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
-    Then the status is 404
-    And the body is "Not Found"
+    Then the status is 200
+    And the body is a WebP image
 
   Scenario: A kept file answers as the file from the disk
     Given the avatar that Rails stored for the user 1
@@ -115,7 +115,7 @@ Feature: Avatars
     And I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
     Then the status is 304
     When I remember the answer
-    And I run the sql "update users set name = 'Ana B' where id = 1"
+    And the request header "range" is "bytes=0-3"
     And I get "/users/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoidXNlci9hdmF0YXIifX0--5841e05747f2d37ddbe2647ead7fe82ebed32d2062d87a8d28975c2501972b85/avatar"
     Then the answer and its headers are the ones that I remembered
 
