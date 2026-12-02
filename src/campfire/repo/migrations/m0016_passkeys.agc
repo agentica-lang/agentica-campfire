@@ -17,7 +17,12 @@ def migration() -> Migrate.Migration = Migrate.sql(16, "create passkeys", statem
 
 ## The statements of the migration, which do nothing when the tables are there.
 def statements() -> List[String]
-  [passkeys(), "create index if not exists passkeys_user_id on passkeys (user_id)", passkey_challenges()]
+  [
+    passkeys(),
+    "create index if not exists passkeys_user_id on passkeys (user_id)",
+    passkey_challenges(),
+    "create index if not exists passkey_challenges_expires_at on passkey_challenges (expires_at)",
+  ]
 end
 
 private

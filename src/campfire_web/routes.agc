@@ -8,6 +8,9 @@ HOME = "/"
 FIRST_RUN = "/first_run"
 SIGN_IN = "/session/new"
 SESSION = "/session"
+## Signing in with a passkey (`PasskeysWeb`): the options, then the assertion. They exist only while passkeys are on.
+SESSION_PASSKEY_OPTIONS = "/session/passkey_options"
+SESSION_PASSKEY = "/session/passkey"
 ## Signing in on another device (`TransfersWeb`): the post that makes a link, the link (its page, and the `PUT` that uses
 ## it, or a `POST` with `_method` set to `put`; any other `POST` is a 405 that lists `SESSION_TRANSFER_ALLOW`), and the QR
 ## code of a Base64url text.

@@ -23,7 +23,7 @@ src/campfire/   the domain: it knows nothing about HTTP or Bond
                 auth.agc
                 (first run, the join link, sign in, sign out and password reset, over SQL), passkeys.agc (the passkeys
                 of a person over the `webauthn` package: the relying party of `CAMPFIRE_BASE_URL`, the ceremonies with
-                their challenge rows, list and removal, over SQL), rooms.agc (open,
+                their challenge rows, the sign-in, list and removal, over SQL), rooms.agc (open,
                 closed and direct rooms, memberships and messages over SQL), presence.agc (who is connected to which room,
                 in memory), searches.agc (the words of a query, the
                 FTS5 search of messages, the recent searches), blobs.agc (the blobs of Active Storage: keys, files, deletion, the sweep of uploads that no message holds),
@@ -52,8 +52,8 @@ src/campfire_web/    HTTP, on Bond: app.agc (start: database, pool, then server)
                 posts), boosts.agc (the boosts of a message: list, new, add, remove), bot_messages.agc (the messages API of the
                 bots, by key, boosts included), webhooks.agc (the posts of new messages to the webhooks of the bots, and their
                 replies), autocompletable.agc (`/autocompletable/users`: the people a mention may name), profiles.agc
-                (the user page and the profile), passkeys.agc (adding a passkey from the profile: the JSON start and
-                finish that the script calls, and the removal),
+                (the user page and the profile), passkeys.agc (adding a passkey from the profile and signing in with
+                one: the JSON starts and finishes that the script calls, and the removal),
                 rooms.agc (the routes
                 and forms of rooms), room_deletion.agc (the task that deletes a deleted room's messages),
                 content_removal.agc (the task that takes a banned person's messages away), message_cache.agc
@@ -79,7 +79,7 @@ specs/          BDD: *.feature, steps.agc (the app and the database), http_steps
                 app does not depend on it: a step cannot leave a reader task running), webhook_steps.agc
                 (fixtures/webhook_peer.py, a Python webhook of a bot that writes down each post), passkey_steps.agc (a
                 software authenticator, fixtures/authenticator.agc, a copy of the one of the `webauthn` package's specs,
-                that answers the passkey options of the app), mail_steps.agc (the
+                that answers the passkey options of the app and signs in), mail_steps.agc (the
                 peer as the mail server of the app: reads its email, follows the link), fixtures/server.agc (the app,
                 from the environment that the steps set), fixtures/smtp_peer.agc (a hermetic, plain SMTP server that
                 writes down the dialogue; the SMTP client has its own specs in the `smtp` package),

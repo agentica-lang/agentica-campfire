@@ -128,8 +128,8 @@ and the reset by email stays the way back in. The ceremonies are the
 [webauthn](https://www.agentica-lang.com/packages/webauthn/) package (`webauthn-0.3.0`, over the Rust crate
 `webauthn-rs`). Passkeys are on when `CAMPFIRE_BASE_URL` is set and its host is a domain name: the relying
 party id is that host and the only origin that is taken is that address, so a credential made for another
-site, another port or another scheme is refused. Without it the routes are not there (`404`) and the
-profile shows nothing of them. Behind a proxy, set it to the address that browsers use
+site, another port or another scheme is refused. Without it the routes are not there (`404`), and the
+profile and the sign-in page show nothing of them. Behind a proxy, set it to the address that browsers use
 (`https://campfire.example.com`).
 
 - Adding one needs the current password, counted with the tries of the profile (10 in 3 minutes per
@@ -139,6 +139,15 @@ profile shows nothing of them. Behind a proxy, set it to the address that browse
 - The state of a ceremony is a row of `passkey_challenges`, bound to the session that started it by a
   SHA-256 of the session token. The finish deletes the row as it reads it, so a challenge works once and
   only for that session, and it works for 5 minutes. A new start of the same session replaces the old one.
+- Signing in with one needs no email (a discoverable credential; the browser may also offer the
+  passkeys in the email field). The options are bound to a random value that the start keeps in the
+  session cookie (the challenge row has its SHA-256), so they work once, for 5 minutes, and only in that
+  browser. The starts are counted per address (30 in 3 minutes, as a page that offers passkeys asks when
+  it loads), and the finishes with the password sign-ins (10 in 3 minutes per address). The app finds the
+  passkey by the credential id of the assertion, only for an active person who is not a bot, and checks
+  the assertion against the user handle stored with it, never the one the browser claims. The new
+  signature counter and the time of use are stored over the passkey that was read, and the session is the
+  one a password sign-in starts.
 - A stored passkey is the JSON of the package (public key, signature counter) with its credential id,
   which is unique: a registration that brings an id that is stored already, anybody's, is refused. The
   user handle is a random UUID per person, the same for each of their passkeys, so it says nothing of the

@@ -130,8 +130,9 @@ Spacing scale (`--s-*`): 0.25, 0.5, 0.75, 1, 1.5, 2 rem. Radius: `--r-sm` 0.375r
 
 `public/assets/campfire-DIGEST.js` is the only script, linked by the room page (`Views.room`), the page that edits a
 message (`Views.edit_message`) and every page with the sidebar (`live_layout`), and the pages work without it, except
-for adding a passkey (`passkeys.js`, `navigator.credentials`): its form on the profile is `hidden` and the script shows
-it only in a browser that has WebAuthn. Its first
+for the passkeys (`passkeys.js`, `navigator.credentials`): the form that adds one on the profile and the button that
+signs in with one on the sign-in page are `hidden`, and the script shows them only in a browser that has WebAuthn.
+The sign-in page links the script only while passkeys are on. Its first
 part is the boosts (the "Boost" link opens the reactions under the message, a post goes with `fetch` asking for a Turbo
 Stream, Esc or Cancel closes the menu, and a refusal is sent again as a plain post, as the composer's is). Its last
 part keeps them live (`docs/cable.md`, "The pages"); a room with something new is `nav li.unread`, bold with a dot. The

@@ -52,7 +52,7 @@ Feature: The schema
       | 13 | 10106ef431781b119188ec9553153438ef7847fa9e477c59c365dd39152a5c8d |
       | 14 | 4e4e944d4e68db77814cb12278b2afd959bffa97318232af2f69cf01837495fe |
       | 15 | cc6d04cf16130392f1b926844315eaa996992a19a3f136cc6101563328d33cc1 |
-      | 16 | 42c128cdf820f54596137c4ee8b4a8e0ced9f77fa399aeb0151d6a327306f70c |
+      | 16 | fb9b2c0f80d5a81e45c097b5b7b9a5d0b87c12437705f94da3d1825e3df7d126 |
 
   Scenario Outline: The database refuses a row that breaks a rule
     Given I run the sql "insert into memberships (room_id, user_id, created_at, updated_at) values (1, 1, '2026-03-01 09:00:00.000000', '2026-03-01 09:00:00.000000')"

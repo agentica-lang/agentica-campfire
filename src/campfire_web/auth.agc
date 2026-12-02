@@ -18,11 +18,17 @@ import Failure from "failure"
 import Hangup from "hangup"
 import Mailer from "../campfire/mail/mailer"
 import PageCache from "page_cache"
+import Passkeys from "../campfire/passkeys"
 import RateLimit from "../campfire/rate_limit"
 import Routes from "routes"
 import Slots from "../campfire/slots"
 import Views from "views"
 import {Config} from "../campfire/config"
+
+## At most this many attempts to sign in (every post to `Routes.SESSION` or `Routes.SESSION_PASSKEY`, right or wrong)
+## from one address in this time, as upstream Campfire has it: 10 in 3 minutes.
+SIGN_IN_ATTEMPTS = 10
+SIGN_IN_WINDOW_MS = 180_000
 
 # How many password hashes may run at once: 64 MiB and about a second of a scheduler each for scrypt, and a thread of
 # the compute pool for about a quarter of a second for a bcrypt digest of cost 12. The routes that hash are open to
@@ -49,11 +55,11 @@ def add(
   hub: Channels.Hub,
   slots: ATS[String, Int],
   bans: ATS[String, Int],
+  attempts: ATS[String, Int],
   pages: Optional[PageCache.Pages] = none,
 ) -> Bond.App
   # `slots` bounds the hashing for everyone together (the profile shares it); `attempts` bounds the sign-in posts of
-  # one address.
-  attempts = RateLimit.new()
+  # one address (the passkey sign-in shares it).
   on_before_canonical_host = Blocks.handler do |conn| ok(canonical_host(conn, config)) end
   on_before_unmarked = Blocks.handler do |conn| ok(unmarked(conn)) end
   on_before_stray_upload = Blocks.handler do |conn| ok(refuse_stray_upload(conn)) end
@@ -63,7 +69,7 @@ def add(
   on_post_first_run = Blocks.handler do |conn| create_first_run(conn, pool, slots) end
   on_get_join = Blocks.handler do |conn| show_join(conn, pool) end
   on_post_join = Blocks.handler do |conn| create_join(conn, pool, slots) end
-  on_get_sign_in = Blocks.handler do |conn| show_sign_in(conn, pool, mailer) end
+  on_get_sign_in = Blocks.handler do |conn| show_sign_in(conn, config, pool, mailer) end
   on_post_session = Blocks.handler do |conn| create_session(conn, config, pool, slots, attempts, mailer) end
   on_post_sign_out = Blocks.handler do |conn| destroy_session(conn, pool, hub) end
   on_get_password_reset_new = Blocks.handler do |conn| show_forgot_password(conn, mailer) end
@@ -191,9 +197,12 @@ end
 
 ## Starts the session `token` in this browser and goes home. The session starts empty, so nothing of an earlier one (a
 ## fixed cookie that the visitor had) is kept.
-def signed_in(conn: Bond.Conn, token: String) -> Bond.Conn
-  fresh = Bond.set_session(Bond.clear_session(conn), TOKEN_KEY, token)
-  Bond.redirect(fresh, Routes.HOME)
+def signed_in(conn: Bond.Conn, token: String) -> Bond.Conn = Bond.redirect(start_session(conn, token), Routes.HOME)
+
+## Starts the session `token` in this browser, in an empty session, with no answer yet (the passkey sign-in answers
+## JSON).
+def start_session(conn: Bond.Conn, token: String) -> Bond.Conn
+  Bond.set_session(Bond.clear_session(conn), TOKEN_KEY, token)
 end
 
 private
@@ -215,6 +224,8 @@ PUBLIC_PATHS = Set.new([
   Routes.FIRST_RUN,
   Routes.SIGN_IN,
   Routes.SESSION,
+  Routes.SESSION_PASSKEY_OPTIONS,
+  Routes.SESSION_PASSKEY,
   Routes.PASSWORD_RESET_NEW,
   Routes.PASSWORD_RESET,
   Routes.PASSWORD_RESET_EDIT,
@@ -239,10 +250,6 @@ CROSS_SITE_HEADERS = Set.new(["origin", "sec-fetch-site"])
 MULTIPART_TYPE = "multipart/form-data"
 BAD_LOGIN = "Wrong email or password"
 TOO_MANY = "Too many sign-in attempts, try again later"
-# At most this many attempts to sign in (every post to `Routes.SESSION`, right or wrong) from one address in this time,
-# as upstream Campfire has it: 10 in 3 minutes.
-SIGN_IN_ATTEMPTS = 10
-SIGN_IN_WINDOW_MS = 180_000
 RESET_SUBJECT = "Reset your Campfire password"
 
 # With secure cookies and a public address, a browser keeps the cookie only for that host over HTTPS, so a request for
@@ -515,14 +522,14 @@ end
 
 def not_found(conn: Bond.Conn) -> Bond.Conn = Bond.text(conn, 404, Routes.MISSING)
 
-def show_sign_in(conn: Bond.Conn, pool: Database.Pool, mailer: Mailer.Mailer) -> Result[Bond.Conn]
+def show_sign_in(conn: Bond.Conn, config: Config, pool: Database.Pool, mailer: Mailer.Mailer) -> Result[Bond.Conn]
   open = try first_run_open?(pool)
   return ok(Bond.redirect(conn, Routes.FIRST_RUN)) if open
 
   user = try current_user(conn, pool)
   case user
     some(_) -> ok(Bond.redirect(conn, Routes.HOME))
-    none -> ok(Bond.html(conn, 200, Views.sign_in("", "", Mailer.enabled?(mailer))))
+    none -> ok(Bond.html(conn, 200, Views.sign_in("", "", Mailer.enabled?(mailer), passkeys?(config))))
   end
 end
 
@@ -555,7 +562,7 @@ def create_session(
   token = try checked
   case token
     some(value) -> ok(signed_in(conn, value))
-    none -> ok(Bond.html(conn, 422, Views.sign_in(email, BAD_LOGIN, Mailer.enabled?(mailer))))
+    none -> ok(Bond.html(conn, 422, Views.sign_in(email, BAD_LOGIN, Mailer.enabled?(mailer), passkeys?(config))))
   end
 end
 
@@ -695,3 +702,5 @@ def busy_reset_form(conn: Bond.Conn, token: String) -> Bond.Conn
 end
 
 def retry_later(conn: Bond.Conn) -> Bond.Conn = Bond.header(conn, "retry-after", Failure.RETRY_AFTER_SECONDS)
+
+def passkeys?(config: Config) -> Bool = Passkeys.relying_party(config.base_url, Auth.ACCOUNT_NAME).some?

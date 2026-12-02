@@ -1,8 +1,9 @@
 ## Passkeys (WebAuthn) over the `passkeys` and `passkey_challenges` tables and the `webauthn` package: a person adds a
-## passkey from their profile, lists and deletes theirs. These functions take an open connection and never see a
-## request. A ceremony is two calls: the start stores its state as a challenge row bound to a secret of the caller
-## (the hash of the session token), and the finish takes that row once, so a challenge is never used twice,
-## and only by the session that started it. Passkeys are discoverable (a resident key), so a sign-in needs no email.
+## passkey from their profile, lists and deletes theirs, and signs in with one. These functions take an open connection
+## and never see a request. A ceremony is two calls: the start stores its state as a challenge row bound to a secret of
+## the caller (the hash of the session token, or of a random value of the browser that signs in), and the finish takes
+## that row once, so a challenge is never used twice, and only by the caller that started it. Passkeys are discoverable
+## (a resident key), so a sign-in needs no email.
 
 import Db from "pkg/db/db"
 import Webauthn from "pkg/webauthn/webauthn"
@@ -147,6 +148,70 @@ def finish_registration(
   Db.transaction(conn) do |tx| insert_passkey(tx, user_id, token, challenge, credential_id, passkey) end
 end
 
+## Starts a sign-in with any passkey of the app (discoverable, no email): the options JSON for
+## `navigator.credentials.get`. The state is kept under the hash of `secret`, a random value that only the browser
+## has (the caller keeps one per browser), replacing a sign-in that the same browser had started.
+def start_sign_in(conn: Db.Connection, rp: Webauthn.RelyingParty, secret: String) -> Result[String]
+  start = try Webauthn.start_discoverable_authentication(rp)
+  try keep_challenge(conn, sign_in_binding(secret), none, "", "", start.state_json)
+  ok(start.options_json)
+end
+
+## Finishes the sign-in of the challenge of `secret` with the browser's assertion JSON: the id of the person whose
+## passkey signed it, or `none`. The passkey is found by its credential ID, only for an active person who is not a bot,
+## and the assertion is checked against the user handle stored with it, never the one that the browser claims. The
+## new signature counter is stored, only over the passkey that was read, so two sign-ins with one assertion cannot
+## both pass.
+def finish_sign_in(
+  conn: Db.Connection,
+  rp: Webauthn.RelyingParty,
+  secret: String,
+  credential_json: String,
+) -> Result[Optional[Int]]
+  taken = try take_challenge(conn, sign_in_binding(secret))
+  return ok(none) if taken.none? or taken.unwrap!.user_id != 0
+
+  identity = Webauthn.identify_discoverable_authentication(credential_json)
+  return ok(none) if not identity.ok?
+
+  rows = try Db.query(
+    conn,
+    "select passkeys.id, user_id, user_handle, passkey from passkeys join users on users.id = passkeys.user_id " +
+    "where credential_id = ? and users.status = #{Rails.ACTIVE} and users.role <> #{Rails.BOT}",
+    [Db.Value.Text(identity.unwrap!.credential_id)],
+  )
+
+  return ok(none) if rows.empty?
+
+  row = rows[0]
+  stored = text_of(row, "passkey")
+  outcome = Webauthn.finish_discoverable_authentication(
+    rp,
+    credential_json,
+    taken.unwrap!.state,
+    text_of(row, "user_handle"),
+    stored,
+  )
+
+  return ok(none) if not outcome.ok?
+
+  passkey = stored
+  if outcome.unwrap!.needs_update
+    passkey = try Webauthn.update_passkey(stored, outcome.unwrap!)
+  end
+
+  used = try Db.execute(
+    conn,
+    "update passkeys set passkey = ?, last_used_at = #{Rails.NOW}, updated_at = #{Rails.NOW} where id = ? and " +
+    "passkey = ?",
+    [Db.Value.Text(passkey), Db.Value.Int(int_of(row, "id")), Db.Value.Text(stored)],
+  )
+
+  return ok(none) if used == 0
+
+  ok(some(int_of(row, "user_id")))
+end
+
 ## Deletes every passkey and challenge of `user_id`: a deactivation, a ban and a password reset do, so a passkey added
 ## by someone who had the password does not outlive the way back in.
 def forget(tx: Db.Connection, user_id: Int) -> Result[Void]
@@ -180,6 +245,9 @@ end
 
 # The binding of a challenge to the session with this token: its hash, so the table holds no token.
 def session_binding(token: String) -> String = "session:#{OpenSSL.Digest.sha256_hexdigest(token.bytes)}"
+
+# The binding of a sign-in challenge to the browser with this secret.
+def sign_in_binding(secret: String) -> String = "sign-in:#{OpenSSL.Digest.sha256_hexdigest(secret.bytes)}"
 
 # A top-level label never starts with a digit, and one that does makes the host an IPv4 address for a browser.
 def domain?(host: String) -> Bool
