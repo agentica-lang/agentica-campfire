@@ -3,9 +3,9 @@ version = 1
 [[package]]
 name = "bond"
 git = "https://github.com/agentica-lang/bond"
-tag = "0.16.0"
-commit = "f82a3ab035cc16612161e88120b45bd0eae05fa7"
-hash = "sha256:e0410ea695009e06ee5af0f58f4db5515cc51e84f10d1eaccd8fb64d4a5a3ecf"
+tag = "0.16.1"
+commit = "61828606731655a526e440b668cf7db9656328b7"
+hash = "sha256:f476a40694e7af7967ab32962715d29b23583991345736bf2c5518c89aa71c29"
 override = true
 
 [[package]]
