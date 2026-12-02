@@ -179,7 +179,13 @@ def request(
     end
   end
 
-  try Task.await(stream.done)
+  case Task.await(stream.done, READ_MS)
+    Await.Done(ended) -> try ended
+    Await.TimedOut ->
+      Task.cancel(stream.done)
+      return error("the body did not end in #{READ_MS} ms")
+  end
+
   ok(HTTP.Response(status: stream.status, headers: stream.headers, body: Bytes.concat(received)))
 end
 
