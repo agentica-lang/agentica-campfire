@@ -21,8 +21,8 @@ body:has(main.room) {
   grid-template-rows: minmax(0, 1fr);
 }
 
-// Pages with no sidebar (first run, sign in, join, reset): one centred card. The views mark them with `.standalone`, since
-// :only-child breaks when a browser extension (a password manager) adds elements to the body.
+// Pages with no sidebar (first run, sign in, join, reset): one centred card. The views mark them with `.standalone`
+// (`:only-child` breaks when a browser extension, such as a password manager, adds elements to the body).
 body:has(> main.standalone) {
   background: var(--bg-canvas);
 }
