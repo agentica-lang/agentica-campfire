@@ -6,7 +6,7 @@ start-up with a message that names the variable.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `CAMPFIRE_SESSION_SECRET` | none, required | Signs the session cookie; at least 32 bytes. Keep it out of the repository and the image, and use the same value on every start (a new one signs everybody out). |
-| `CAMPFIRE_SECURE_COOKIES` | `false` | `true` behind HTTPS: the cookie is `Secure` and named `__Host-session_token` (else `session_token`), so a browser refuses it over plain HTTP. The first line of output says which. |
+| `CAMPFIRE_SECURE_COOKIES` | `false` | `true` behind HTTPS: the cookie is `Secure` and named `__Host-session_token` (else `session_token`), so a browser refuses it over plain HTTP; set `CAMPFIRE_BASE_URL` too, so that a request for another host is sent there (below). The first line of output says which. |
 | `CAMPFIRE_HOST` | `127.0.0.1` | Address to listen on. |
 | `CAMPFIRE_PORT` | `3000` | 0 to 65535. `0` picks a free port; the last line of output says which. |
 | `CAMPFIRE_DATA_DIR` | `data` | Folder for the files of the app. No `?` in it. |
@@ -41,7 +41,11 @@ start-up with a message that names the variable.
 | `CAMPFIRE_MAIL_QUEUE_SIZE` | `32` | Emails that may wait to be sent, 1 to 1024. Ignored when email is off. |
 
 Any `http://` `CAMPFIRE_BASE_URL` is refused when `CAMPFIRE_SECURE_COOKIES` is true, even for this
-machine. Without secure cookies, one for a host that is not this machine is warned about at start
+machine. With both set, a request whose `Host` is not the host of the base url (a LAN name that reaches
+the app without the HTTPS proxy, where a browser would drop the cookie and sign-in would loop) is sent to the same path
+on the base url (`301`; a post gets a page that links to it, and is not processed). The proxy must pass
+the `Host` of the public address on, and `/up`, `/health` and the messages API of the bots are not redirected. Without
+a base url nothing is checked. Without secure cookies, one for a host that is not this machine is warned about at start
 when email is on.
 
 ## Health

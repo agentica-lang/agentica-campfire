@@ -16,7 +16,7 @@ make install   # fetch Bond and agentica-db (pinned by tag in agentica.toml) int
 CAMPFIRE_SESSION_SECRET=$(openssl rand -hex 32) make run   # http://127.0.0.1:3000/
 ```
 
-`CAMPFIRE_SESSION_SECRET` is required (at least 32 bytes). Behind HTTPS also set `CAMPFIRE_SECURE_COOKIES=true`. All variables are in [docs/configuration.md](docs/configuration.md).
+`CAMPFIRE_SESSION_SECRET` is required (at least 32 bytes). Behind HTTPS also set `CAMPFIRE_SECURE_COOKIES=true` and `CAMPFIRE_BASE_URL` (a request for another `Host` is then sent to it, so the proxy must pass the public `Host` on: `proxy_set_header Host $host;` in nginx). All variables are in [docs/configuration.md](docs/configuration.md).
 
 On the first run there is no account, so every page shows a setup form. Finishing it makes the first user, an administrator. Whoever reaches `/first_run` first gets that role, so do the setup before anyone else can reach the app: the app listens on `127.0.0.1` by default. See [docs/security.md](docs/security.md).
 

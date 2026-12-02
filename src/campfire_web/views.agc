@@ -1339,6 +1339,19 @@ def busy(message: String) -> String
   layout(NAME, body)
 end
 
+## The page of a request for another host than the public address (`AuthWeb.canonical_host`): a link to `address`.
+def wrong_address(address: String) -> String
+  body = <<~EAG
+    <%@ escape &Bond.escape %>
+    <main id="main" class="standalone">
+      <h1><%= NAME %></h1>
+      <p role="alert">This is not the address of <%= NAME %>.</p>
+      <p><a href="<%= address %>"><%= address %></a></p>
+    </main>
+  EAG
+  layout(NAME, body)
+end
+
 private
 
 # The name of the app, in the title and the heading.

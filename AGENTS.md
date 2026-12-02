@@ -160,7 +160,7 @@ agentica.toml   the manifest; Bond, agentica-db, bond-channels, jobs, s3, smtp a
   `Bond.on_error` of `Web.build` (`Failure.answer`, `Database.busy?`; also for a full queue, a closing pool and SQLite error 5). A `sqlite::memory:` database is not usable by the app (one
   empty database per connection). Hashing runs while the request holds its connection (at most `AuthWeb.MAX_HASHES` at a time), so `CAMPFIRE_DB_POOL_SIZE` is 0 or at least `Config.MIN_DB_POOL_SIZE` (3). Never log or store a plain password; a form that is shown again never holds the password.
   The sign-in form posts `email_address` (as Rails Campfire does) and the cookie is `session_token`
-  (`__Host-session_token` with secure cookies); `/up` is public and answers the green page of Rails. A bcrypt digest
+  (`__Host-session_token` with secure cookies); `/up` is public and answers the green page of Rails. With secure cookies and `CAMPFIRE_BASE_URL`, `AuthWeb.canonical_host` (the first filter) sends a request for another `Host` to the base url (301, or a page with a link for a post), except `/up`, `/health` and the bots API; no `X-Forwarded-Proto` is read. A bcrypt digest
   (`$2a$`, `$2b$`, `$2y$`) is checked by `Bcrypt.verify` through `crypt_r` on the compute pool, never made. The library
   is `libcrypt.so.1` on Linux or `CAMPFIRE_BCRYPT_LIBRARY` (`Config.bcrypt_library`), opened by name with `dlopen` (or
   `LoadLibrary`) when a digest is checked, and `crypt_r` is called through the address it gives: never name a libcrypt
