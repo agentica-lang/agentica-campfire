@@ -34,6 +34,14 @@ Feature: The profile and the page of a user
     Then the status is 200
     And the body contains "<h1>Your profile</h1>"
 
+  Scenario: Without a public address there are no passkeys
+    When I get "/users/me/profile"
+    Then the body does not contain "Passkeys"
+    When I post to "/users/me/passkey_options" the form:
+      | name               | Laptop                |
+      | password_challenge | another long password |
+    Then the status is 404
+
   Scenario Outline: Each field is saved, and the others stay
     When I post to "/users/me/profile" the form:
       | _method | patch   |

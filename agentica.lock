@@ -70,3 +70,11 @@ subdir = "telemetry"
 tag = "telemetry-0.2.0"
 commit = "1614d70ebe5cf4dc82eef883199d05668c8fa2e9"
 hash = "sha256:35d7c26534c4e8a6cd954062dbf1f48514452347726ef9d69d7701f39d24c705"
+
+[[package]]
+name = "webauthn"
+git = "https://github.com/agentica-lang/packages"
+subdir = "webauthn"
+tag = "webauthn-0.3.0"
+commit = "ec38ece0823acd4c00d81fd4f128f58b6ac2ec93"
+hash = "sha256:517474ca4b6a202570f95f17a1669da9b5e7739a04f64706dd86d5b0c752ac31"

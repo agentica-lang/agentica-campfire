@@ -19,7 +19,9 @@ Feature: A database that Rails made
     Then the app said "database: made by Rails, opened as it is, schema version 20251212154340"
     And the database does not have the table "agentica_schema_migrations"
     And the database has the tables:
-      | password_resets |
+      | password_resets    |
+      | passkeys           |
+      | passkey_challenges |
     When I get "/health"
     Then the body contains "20251212154340"
 

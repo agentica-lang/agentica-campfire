@@ -12,6 +12,7 @@ jobs = { git = "https://github.com/agentica-lang/packages", tag = "jobs-0.4.0", 
 s3 = { git = "https://github.com/agentica-lang/packages", tag = "s3-0.2.0", subdir = "s3" }
 smtp = { git = "https://github.com/agentica-lang/packages", tag = "smtp-0.3.0", subdir = "smtp" }
 password = { git = "https://github.com/agentica-lang/packages", tag = "password-0.2.0", subdir = "password" }
+webauthn = { git = "https://github.com/agentica-lang/packages", tag = "webauthn-0.3.0", subdir = "webauthn" }
 
 # The system SQLite, for the version reader (`extern "sqlite3"` in src/campfire/repo/version_reader.agc).
 [native.sqlite3]

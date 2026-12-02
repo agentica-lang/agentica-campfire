@@ -134,6 +134,14 @@ def get(ctx: BDD.Context, args: List[String]) -> BDD.Context = send(ctx, "GET", 
 ## Posts `body`, a form that a step encoded, to `path`.
 def post(ctx: BDD.Context, path: String, body: String) -> BDD.Context = send(ctx, "POST", path, body)
 
+## Posts `body`, a JSON document, to `path`, as the script of the pages does with `fetch`.
+def post_json(ctx: BDD.Context, path: String, body: String) -> BDD.Context
+  send_bytes(ctx, "POST", path, body.bytes, "application/json")
+end
+
+## The status of the last answer of the app.
+def last_status(ctx: BDD.Context) -> Int = last_reply(ctx).status
+
 ## Posts `body` to `path` `count` times in parallel with the browser as it is, and keeps the statuses (see
 ## `I post to {string} {int} times at once the form:`).
 def post_at_once(ctx: BDD.Context, path: String, body: String, count: Int) -> BDD.Context

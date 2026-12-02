@@ -152,6 +152,14 @@ METHOD_PUT = "put"
 USER = "/users/:id"
 PROFILE = "/users/:id/profile"
 PROFILE_ALLOW = "GET, HEAD, POST, PATCH, PUT"
+## The passkeys of the person who is signed in (`:id` is `me`, or their id; another user's are a 404): the post that
+## starts adding one (it answers the options of `navigator.credentials.create` as JSON), the post of the credential that
+## finishes it, and the removal of one (`:passkey`), a `DELETE` or a `POST` with `_method` set to `METHOD_DELETE`; any
+## other `POST` is a 405 that lists `PASSKEY_ALLOW`. They exist only while passkeys are on (`CAMPFIRE_BASE_URL`).
+PASSKEY_OPTIONS = "/users/:id/passkey_options"
+PASSKEYS = "/users/:id/passkeys"
+PASSKEY = "/users/:id/passkeys/:passkey"
+PASSKEY_ALLOW = "POST, DELETE"
 ## The ban of a user (`:id` is the user): a `POST` bans them and a `DELETE`, or a `POST` with `_method` set to
 ## `METHOD_DELETE`, lifts the ban. Any other method is a 405 that lists `USER_BAN_ALLOW`.
 USER_BAN = "/users/:id/ban"
@@ -280,6 +288,13 @@ def profile_path() -> String = "/users/me/profile"
 
 ## The path of the picture of the person who is signed in, which is where the button that removes it posts.
 def own_avatar_path() -> String = "/users/me/avatar"
+
+## The paths of the passkeys of the person who is signed in: the start, the finish and the removal of `passkey_id`.
+def passkey_options_path() -> String = "/users/me/passkey_options"
+
+def passkeys_path() -> String = "/users/me/passkeys"
+
+def passkey_path(passkey_id: Int) -> String = "/users/me/passkeys/#{passkey_id}"
 
 ## The path of the ban of this user, which is where the forms of the ban and of its lifting post.
 def user_ban_path(user_id: Int) -> String = "/users/#{user_id}/ban"

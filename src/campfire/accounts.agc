@@ -166,8 +166,8 @@ def people(conn: Db.Connection, everyone: Bool) -> Result[List[Person]]
 end
 
 ## Deactivates `user_id` for `actor_id` as Rails' `User#deactivate` does, in one transaction: they cannot sign in; every
-## session, password reset link, push subscription and search of theirs is deleted; they leave every room but the
-## direct messages (the memberships of the open and closed rooms are deleted); and their address becomes
+## session, password reset link, passkey, push subscription and search of theirs is deleted; they leave every room but
+## the direct messages (the memberships of the open and closed rooms are deleted); and their address becomes
 ## `name-deactivated-UUID@domain`, which frees it for a new account. Their messages, and the rooms they made, stay.
 def deactivate(conn: Db.Connection, actor_id: Int, user_id: Int) -> Result[Change]
   Db.transaction(conn) do |tx| deactivate_in(tx, actor_id, user_id) end
@@ -281,6 +281,8 @@ def deactivate_in(tx: Db.Connection, actor_id: Int, user_id: Int) -> Result[Chan
   id = Db.Value.Int(user_id)
   try Db.execute(tx, "delete from sessions where user_id = ?", [id])
   try Db.execute(tx, "delete from password_resets where user_id = ?", [id])
+  try Db.execute(tx, "delete from passkeys where user_id = ?", [id])
+  try Db.execute(tx, "delete from passkey_challenges where user_id = ?", [id])
   try Db.execute(tx, "delete from push_subscriptions where user_id = ?", [id])
   try Db.execute(tx, "delete from searches where user_id = ?", [id])
   try Rooms.leave_shared_rooms(tx, user_id)

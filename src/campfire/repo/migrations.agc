@@ -1,8 +1,8 @@
 ## The schema of the app, as ordered migrations for `Migrate.up` (agentica-db), one file per migration in `migrations/`
 ## and numbered like the file: `m0001_accounts.agc` is version 1. Migrations 1 to 14 create the tables of a Rails
 ## Campfire (`db/schema.rb` at 90b3300) exactly as Rails writes them, so that a database made by Rails is the same
-## schema; the last (15, password resets) is the one table that Rails has not. There has been no release, so the
-## history was rewritten to this; once there is one, a change is a new migration.
+## schema; the last ones (15, password resets, and 16, passkeys) are the tables that Rails has not. There has been no
+## release, so the history was rewritten to this; once there is one, a change is a new migration.
 ##
 ## Foreign keys are on (the driver's default, and `Database.migrate` refuses a connection that has them off), only
 ## where Rails declares them and with no cascade, as in Rails: a user is never deleted, only deactivated, and the app
@@ -24,6 +24,7 @@ import M0012 from "migrations/m0012_bans"
 import M0013 from "migrations/m0013_searches"
 import M0014 from "migrations/m0014_push_subscriptions"
 import M0015 from "migrations/m0015_password_resets"
+import M0016 from "migrations/m0016_passkeys"
 
 ## The table where `Migrate` keeps the history of this app. Rails has a `schema_migrations` of its own (a `version`
 ## column and nothing else), which the default name of `Migrate` would clash with.
@@ -47,12 +48,13 @@ def all() -> List[Migrate.Migration]
     M0013.migration(),
     M0014.migration(),
     M0015.migration(),
+    M0016.migration(),
   ]
 end
 
 ## What an app needs of its own in a database that Rails made, which has no other migration run on it: the tables that
-## Rails lacks (the password resets), as statements that do nothing when they ran already.
-def extensions() -> List[String] = M0015.statements()
+## Rails lacks (the password resets and the passkeys), as statements that do nothing when they ran already.
+def extensions() -> List[String] = M0015.statements().concat(M0016.statements())
 
 ## The version of the last migration: the schema version of a database that is up to date. The versions ascend in the
 ## list (`Migrate.up` refuses a list that does not).

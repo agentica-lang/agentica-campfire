@@ -20,8 +20,10 @@ import ObjectStore from "../campfire/object_store"
 import Failure from "failure"
 import Mailer from "../campfire/mail/mailer"
 import PageCache from "page_cache"
+import PasskeysWeb from "passkeys"
 import ProfilesWeb from "profiles"
 import PwaWeb from "pwa"
+import RateLimit from "../campfire/rate_limit"
 import Routes from "routes"
 import RoomsWeb from "rooms"
 import SearchesWeb from "searches"
@@ -55,6 +57,7 @@ def build(
   storage = Blobs.Storage(dir: config.storage_dir, objects: objects)
   slots = Slots.new()
   bans = BanFlag.new()
+  challenges = RateLimit.new()
   on_get_home = Blocks.handler do |conn| RoomsWeb.home(conn, pool) end
   on_get_health = Blocks.handler do |conn| health(conn, schema_version) end
   on_get_up = Blocks.handler do |conn| up(conn) end
@@ -76,7 +79,8 @@ def build(
     |> SearchesWeb.add(pool, pages)
     |> AvatarsWeb.add(pool, pages, avatar_key(config), config.storage_dir)
     |> AutocompletableWeb.add(pool, avatar_key(config))
-    |> ProfilesWeb.add(config, pool, slots, avatar_key(config), cable.hub)
+    |> ProfilesWeb.add(config, pool, slots, avatar_key(config), cable.hub, challenges)
+    |> PasskeysWeb.add(config, pool, slots, challenges)
     |> PwaWeb.add(pool, config.assets_dir)
     |> TransfersWeb.add(config, pool)
     |> Bond.static(Routes.ASSETS, config.assets_dir, STYLESHEET_MAX_BYTES, 0, true, early: true)
