@@ -68,8 +68,7 @@ def add(
   on_post_password_reset = Blocks.handler do |conn| create_password_reset(conn, config, pool, mailer) end
   on_get_password_reset_edit = Blocks.handler do |conn| show_reset_password(conn, pool) end
 
-  (
-    app
+  app
     |> Bond.before(on_before_unmarked)
     |> Bond.csrf()
     |> Bond.before(on_before_stray_upload)
@@ -87,7 +86,6 @@ def add(
     |> Bond.post(Routes.PASSWORD_RESET, on_post_password_reset)
     |> Bond.get(Routes.PASSWORD_RESET_EDIT, on_get_password_reset_edit)
     |> Bond.post(Routes.PASSWORD_RESET_UPDATE) do |conn| update_password(conn, pool, slots, hub) end
-  )
 end
 
 ## The token of the session cookie, "" when the request has none.

@@ -34,8 +34,7 @@ def add(app: Bond.App, pool: Database.Pool, config: Config) -> Bond.App
   on_delete_bot = Blocks.handler do |conn| respond(conn, pool, &remove_answer) end
   on_post_bot_key = Blocks.handler do |conn| post_key(conn, pool) end
 
-  (
-    app
+  app
     |> Bond.get(Routes.BOTS, on_get_bots)
     |> Bond.post(Routes.BOTS, on_post_bots)
     |> Bond.get(Routes.BOT_NEW, on_get_bot_new)
@@ -46,7 +45,6 @@ def add(app: Bond.App, pool: Database.Pool, config: Config) -> Bond.App
     |> Bond.delete(Routes.BOT, on_delete_bot)
     |> Bond.post(Routes.BOT_KEY, on_post_bot_key)
     |> Bond.put(Routes.BOT_KEY) do |conn| respond(conn, pool, &key_answer) end
-  )
 end
 
 private

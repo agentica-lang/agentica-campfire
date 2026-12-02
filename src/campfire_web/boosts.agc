@@ -38,8 +38,7 @@ def add(app: Bond.App, pool: Database.Pool, cable: CableWeb.Cable) -> Bond.App
 
   on_post_message_boost = Blocks.handler do |conn| post_boost(conn, pool, cable) end
 
-  (
-    app
+  app
     |> Bond.get(Routes.MESSAGE_BOOSTS, on_get_message_boosts)
     |> Bond.post(Routes.MESSAGE_BOOSTS, on_post_message_boosts)
     |> Bond.get(Routes.MESSAGE_BOOST_NEW, on_get_message_boost_new)
@@ -47,7 +46,6 @@ def add(app: Bond.App, pool: Database.Pool, cable: CableWeb.Cable) -> Bond.App
     |> Bond.delete(Routes.MESSAGE_BOOST) do |conn|
       served(conn, pool, cable) do |db, person| remove_answer(conn, db, person, wants_stream?(conn)) end
     end
-  )
 end
 
 private

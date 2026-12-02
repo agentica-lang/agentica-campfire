@@ -23,15 +23,13 @@ def main() -> Void
     Test.test(
       "revalidate keeps a Cache-Control of the handler in any casing, and leaves a 304 and plain text alone",
     ) do
-      app = (
-        Bond.app()
+      app = Bond.app()
         |> Bond.get("/own", &own)
         |> Bond.get("/plain", &plain)
         |> Bond.get("/moved", &moved)
         |> Bond.get("/same", &not_changed)
         |> Bond.get("/text", &json)
         |> Bond.after() do |conn| Web.revalidate(conn) end
-      )
 
       kept = Testing.request(app, "GET", "/own")
       try Test.eq(HTTP.header_values(kept.headers, "cache-control"), ["no-store"])

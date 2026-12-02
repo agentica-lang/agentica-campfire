@@ -59,8 +59,7 @@ def add(app: Bond.App, pool: Database.Pool, cable: CableWeb.Cable, config: Confi
     serve(conn, pool, cable) do |db, bot, room| boost_answer(conn, db, bot, room, origin(conn, config)) end
   end
 
-  (
-    app
+  app
     |> Bond.get(Routes.BOT_MESSAGES, on_get_bot_messages)
     |> Bond.post(Routes.BOT_MESSAGES, on_post_bot_messages)
     |> Bond.patch(Routes.BOT_MESSAGE, on_patch_bot_message)
@@ -70,7 +69,6 @@ def add(app: Bond.App, pool: Database.Pool, cable: CableWeb.Cable, config: Confi
     |> Bond.delete(Routes.BOT_MESSAGE_BOOST) do |conn|
       serve(conn, pool, cable) do |db, bot, room| unboost_answer(conn, db, bot, room) end
     end
-  )
 end
 
 ## Where the links that the app writes for a client start: `CAMPFIRE_BASE_URL` when it is set, else the scheme of the

@@ -44,8 +44,7 @@ def add(
   on_put_profile = Blocks.handler do |conn| save_profile(conn, env) end
   on_post_avatar = Blocks.handler do |conn| post_avatar(conn, env) end
 
-  (
-    app
+  app
     |> Bond.get(Routes.USER, on_get_user)
     |> Bond.get(Routes.PROFILE, on_get_profile)
     |> Bond.post(Routes.PROFILE, on_post_profile)
@@ -53,7 +52,6 @@ def add(
     |> Bond.put(Routes.PROFILE, on_put_profile)
     |> Bond.post(Routes.AVATAR, on_post_avatar)
     |> Bond.delete(Routes.AVATAR) do |conn| remove_avatar(conn, env) end
-  )
 end
 
 private

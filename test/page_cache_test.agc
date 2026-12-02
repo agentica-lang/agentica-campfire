@@ -476,11 +476,9 @@ end
 
 # `respond` answers with the status, headers and bytes of `Bond.html`, and a 304 without a body for the tag it sent.
 def respond_matches_html() -> Result[Void]
-  app = (
-    Bond.app()
+  app = Bond.app()
     |> Bond.get("/sent", &sent_page)
     |> Bond.get("/html", &html_page)
-  )
 
   sent = Testing.request(app, "GET", "/sent")
   html = Testing.request(app, "GET", "/html")

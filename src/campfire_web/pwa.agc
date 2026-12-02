@@ -14,12 +14,10 @@ def add(app: Bond.App, pool: Database.Pool, assets_dir: String) -> Bond.App
   on_get_manifest = Blocks.handler do |conn| manifest(conn, pool) end
   on_get_worker = Blocks.handler do |conn| ok(service_worker(conn)) end
   on_get_logo = Blocks.handler do |conn| logo(conn, assets_dir) end
-  (
-    app
+  app
     |> Bond.get(Routes.WEBMANIFEST, on_get_manifest)
     |> Bond.get(Routes.SERVICE_WORKER, on_get_worker)
     |> Bond.get(Routes.ACCOUNT_LOGO, on_get_logo)
-  )
 end
 
 ## The script of the service worker. It keeps the stylesheet and the script of the pages (fingerprinted, so a kept copy

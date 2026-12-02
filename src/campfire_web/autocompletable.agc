@@ -21,11 +21,9 @@ import Views from "views"
 def add(app: Bond.App, pool: Database.Pool, key: Optional[Bytes]) -> Bond.App
   on_get_html = Blocks.handler do |conn| index(conn, pool, key, false) end
   on_get_json = Blocks.handler do |conn| index(conn, pool, key, true) end
-  (
-    app
+  app
     |> Bond.get(Routes.AUTOCOMPLETE_USERS, on_get_html)
     |> Bond.get(Routes.AUTOCOMPLETE_USERS_JSON, on_get_json)
-  )
 end
 
 private

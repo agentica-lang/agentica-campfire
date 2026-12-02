@@ -29,14 +29,12 @@ def add(app: Bond.App, config: Config, pool: Database.Pool) -> Bond.App
   on_put_transfer = Blocks.handler do |conn| use(conn, pool, links) end
   on_get_qr_code = Blocks.handler do |conn| ok(qr_code(conn)) end
 
-  (
-    app
+  app
     |> Bond.post(Routes.SESSION_TRANSFERS, on_post_transfers)
     |> Bond.get(Routes.SESSION_TRANSFER, on_get_transfer)
     |> Bond.post(Routes.SESSION_TRANSFER, on_post_transfer)
     |> Bond.put(Routes.SESSION_TRANSFER, on_put_transfer)
     |> Bond.get(Routes.QR_CODE, on_get_qr_code)
-  )
 end
 
 private

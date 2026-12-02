@@ -81,8 +81,7 @@ def add(
   on_post_room_message = Blocks.handler do |conn| post_message(conn, pool, cable, max_length, storage) end
   on_patch_room_message = Blocks.handler do |conn| update_message(conn, pool, cable, max_length) end
 
-  (
-    app
+  app
     |> Bond.get(Routes.ROOM_NEW, on_get_room_new)
     |> Bond.post(Routes.ROOMS, on_post_rooms)
     |> Bond.get(Routes.ROOM, on_get_room)
@@ -106,7 +105,6 @@ def add(
     |> Bond.post(Routes.ROOM_MESSAGE, on_post_room_message)
     |> Bond.patch(Routes.ROOM_MESSAGE, on_patch_room_message)
     |> Bond.delete(Routes.ROOM_MESSAGE) do |conn| delete_message(conn, pool, cable, storage) end
-  )
 end
 
 ## The home page of the person: it sends them to the room they were in last, or the oldest one they are in (`Rooms.

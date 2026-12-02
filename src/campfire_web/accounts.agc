@@ -47,8 +47,7 @@ def add(
   on_post_account_user = Blocks.handler do |conn| post_account_user(conn, pool, hub) end
   on_patch_account_user = Blocks.handler do |conn| set_role(conn, pool) end
 
-  (
-    app
+  app
     |> Bond.get(Routes.USERS, on_get_users)
     |> Bond.post(Routes.USER_DEACTIVATE, on_post_user_deactivate)
     |> Bond.post(Routes.USER_REACTIVATE, on_post_user_reactivate)
@@ -61,7 +60,6 @@ def add(
     |> Bond.post(Routes.ACCOUNT_USER, on_post_account_user)
     |> Bond.patch(Routes.ACCOUNT_USER, on_patch_account_user)
     |> Bond.delete(Routes.ACCOUNT_USER) do |conn| remove_person(conn, pool, hub) end
-  )
 end
 
 private
