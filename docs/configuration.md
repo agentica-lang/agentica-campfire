@@ -43,7 +43,7 @@ start-up with a message that names the variable.
 Any `http://` `CAMPFIRE_BASE_URL` is refused when `CAMPFIRE_SECURE_COOKIES` is true, even for this
 machine. With both set, a request whose `Host` is not the host of the base url (a LAN name that reaches
 the app without the HTTPS proxy, where a browser would drop the cookie and sign-in would loop) is sent to the same path
-on the base url (`301`; a post gets the sign-in page with the address, and is not processed). The proxy must pass
+on the base url (`301`; a post gets a page that links to it, and is not processed). The proxy must pass
 the `Host` of the public address on, and `/up`, `/health` and the messages API of the bots are not redirected. Without
 a base url nothing is checked. Without secure cookies, one for a host that is not this machine is warned about at start
 when email is on.

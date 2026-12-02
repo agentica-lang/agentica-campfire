@@ -54,7 +54,7 @@ def add(
   # `slots` bounds the hashing for everyone together (the profile shares it); `attempts` bounds the sign-in posts of
   # one address.
   attempts = RateLimit.new()
-  on_before_canonical_host = Blocks.handler do |conn| ok(canonical_host(conn, config, mailer)) end
+  on_before_canonical_host = Blocks.handler do |conn| ok(canonical_host(conn, config)) end
   on_before_unmarked = Blocks.handler do |conn| ok(unmarked(conn)) end
   on_before_stray_upload = Blocks.handler do |conn| ok(refuse_stray_upload(conn)) end
   on_before_reject_banned = Blocks.handler do |conn| reject_banned(conn, pool, bans) end
@@ -248,9 +248,9 @@ RESET_SUBJECT = "Reset your Campfire password"
 # With secure cookies and a public address, a browser keeps the cookie only for that host over HTTPS, so a request for
 # another host (a LAN name that reaches the app without the HTTPS proxy) could sign in and never stay signed in. A read
 # goes to the same path on the public address (301, as Rails `force_ssl` does); anything else is not processed and gets
-# the sign-in page with the address. `X-Forwarded-Proto` is not read, since a client chooses it. The health checks and
+# a page with a link to it (421). `X-Forwarded-Proto` is not read, since a client chooses it. The health checks and
 # the messages API of the bots use no cookie and are left alone.
-def canonical_host(conn: Bond.Conn, config: Config, mailer: Mailer.Mailer) -> Bond.Conn
+def canonical_host(conn: Bond.Conn, config: Config) -> Bond.Conn
   return conn if not config.secure_cookies or config.base_url.empty?
 
   return conn if conn.path == Routes.UP or conn.path == Routes.HEALTH or bot_api?(conn.path)
@@ -261,9 +261,7 @@ def canonical_host(conn: Bond.Conn, config: Config, mailer: Mailer.Mailer) -> Bo
     return Bond.redirect(conn, "#{config.base_url}#{encoded_target(conn)}", 301)
   end
 
-  message = "This address is not secure. Open #{config.base_url} to sign in."
-  page = Bond.html(conn, 421, Views.sign_in("", message, Mailer.enabled?(mailer)))
-  private_page(page).with(halted: true)
+  private_page(Bond.html(conn, 421, Views.wrong_address(config.base_url))).with(halted: true)
 end
 
 # The path of the request, which Bond has decoded, written again as ASCII, and its query when that is ASCII too (a
@@ -277,12 +275,12 @@ def encoded_target(conn: Bond.Conn) -> String
 end
 
 # Whether `host` (the `Host` of a request) is the host of `base_url`, in any case and with or without the `:443` of
-# https.
+# https. (Bond refuses a base url that names that port, so only the `Host` can have it.)
 def public_host?(host: String, base_url: String) -> Bool
   start = base_url.index_of("://").unwrap_or(0) + 3
   wanted = base_url.slice(start, base_url.length - start).downcase
   given = host.downcase
-  if base_url.start_with?("https://") and not wanted.end_with?(":443") and given.end_with?(":443")
+  if given.end_with?(":443")
     given = given.slice(0, given.length - 4)
   end
 
