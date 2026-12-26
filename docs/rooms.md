@@ -254,8 +254,9 @@ first bytes to find the type, as for a file of the Disk service. A form that car
 uploaded to the bucket by the app. `GET /rooms/ID/messages/MID/attachment` checks the room as before and answers a `302` to
 a signed `GET` that lasts a minute, which carries the type and the disposition of the Disk answer; the browser fetches the
 file from the bucket. An object that is not in the bucket is a `404`; a bucket that the app cannot read is a `503` with
-`Retry-After` and a line of the log with the message id and the kind of the error. Deleting the message deletes the object. A direct upload that no message holds is deleted after a
-day (its object first, then its row, so a row stays until its object is gone), by a task that runs at the start and every hour. A
+`Retry-After` and a line of the log with the message id and the kind of the error. AWS S3 answers `403`, not `404`, for a
+missing object unless the key may list the bucket, so there it is a `503`. Deleting the message deletes the object. A
+direct upload that no message holds is deleted after a day (its object first, then its row, so a row stays until its object is gone), by a task that runs at the start and every hour. A
 message that names an upload that is not the person's, is gone or did not arrive whole is answered `422` with the reason, and
 the script shows that reason and forgets the key, so the person chooses the file again; any other failure of the post
 (a lost connection, a 500) keeps the key, and posting again does not upload the file twice. A direct upload that is too big or empty is refused

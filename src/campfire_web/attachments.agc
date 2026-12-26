@@ -117,12 +117,14 @@ end
 # Only an object that is not there is the 404 of a missing file (a browser saved the 404 of a failure as the file). The
 # line has no key and no message of the error, which may hold the URL.
 def unread[T](conn: Bond.Conn, failed: Result[T], message_id: Int) -> Bond.Conn
+  return missing(conn) if ObjectStore.not_there?(failed)
+
   case failed
-    error(e) if e.kind != ObjectStore.NOT_THERE ->
+    error(e) ->
       Logger.warning("attachment not read from the bucket", {"message_id": message_id.to_s, "kind": e.kind})
       Bond.header(Bond.text(conn, 503, UNREADABLE), "retry-after", Failure.RETRY_AFTER_SECONDS)
 
-    _ -> missing(conn)
+    ok(_) -> missing(conn)
   end
 end
 

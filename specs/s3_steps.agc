@@ -18,6 +18,7 @@ def steps() -> List[BDD.Step]
     BDD.step("the browser puts a file of {int} bytes that starts with {string} at the URLs of the answer", &put_file),
     BDD.step("the S3 server refuses the part {int}", &refuses_part),
     BDD.step("the S3 server refuses every read of an object", &refuses_reads),
+    BDD.step("the S3 server answers every read of an object with a 404 that is not of S3", &answers_bare_404),
     BDD.step("the browser puts the parts of a file of {int} bytes, and the part {int} is refused", &put_until_refused),
     BDD.step("the direct upload is answered with the status {int}", &answered_with),
     BDD.step("I post to {string} the message with the direct upload of the answer", &post_message),
@@ -184,10 +185,14 @@ def refuses_part(ctx: BDD.Context, args: List[String]) -> BDD.Context
   BDD.assert(ctx, response.ok? and response.unwrap!.status == 200, "the door did not open")
 end
 
-def refuses_reads(ctx: BDD.Context, args: List[String]) -> BDD.Context
+def refuses_reads(ctx: BDD.Context, args: List[String]) -> BDD.Context = fail_reads(ctx, "denied")
+
+def answers_bare_404(ctx: BDD.Context, args: List[String]) -> BDD.Context = fail_reads(ctx, "bare404")
+
+def fail_reads(ctx: BDD.Context, how: String) -> BDD.Context
   return BDD.skip(ctx, "the stand-in has the door") if external?(ctx)
 
-  response = request("PUT", "#{endpoint(ctx)}/__stub/fail_get", "".bytes, [])
+  response = request("PUT", "#{endpoint(ctx)}/__stub/fail_get/#{how}", "".bytes, [])
   BDD.assert(ctx, response.ok? and response.unwrap!.status == 200, "the door did not open")
 end
 

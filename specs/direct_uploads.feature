@@ -83,6 +83,20 @@ Feature: Direct uploads to S3
     And the header "location" is ""
     And the app stops, and its error output includes "attachment not read from the bucket message_id=1 kind=s3.access_denied"
 
+  Scenario: A 404 that is not of S3 (a proxy, a wrong address) is a failure of the bucket
+    Given I ask for a direct upload and put 5 bytes that start with "68656c6c6f"
+    And I post to "/rooms/1/messages" the message with the direct upload of the answer
+    And the S3 server answers every read of an object with a 404 that is not of S3
+    When I get "/rooms/1/messages/1/attachment"
+    Then the status is 503
+    And the app stops, and its error output includes "attachment not read from the bucket message_id=1 kind=s3.no_such_key"
+
+  Scenario: An empty file in the bucket is downloaded
+    When I upload to "/rooms/1/messages" the file "empty.txt" of the type "text/plain" that holds ""
+    And I get "/rooms/1/messages/1/attachment"
+    Then the status is 302
+    And the location of the answer gives 0 bytes of the type "text/plain"
+
   Scenario: An object that is not in the bucket is a 404
     Given I ask for a direct upload and put 5 bytes that start with "68656c6c6f"
     And I post to "/rooms/1/messages" the message with the direct upload of the answer
