@@ -208,16 +208,29 @@ def unfinished?[T](result: Result[T]) -> Bool
   end
 end
 
+## Whether a read failed because the bucket said that it has no such object. A 404 with no S3 error in it (a proxy, a
+## wrong address) is not one.
+def not_there?[T](result: Result[T]) -> Bool
+  case result
+    error(e) -> e.kind == S3.NO_SUCH_KEY and e.details.get("s3_code", "") != ""
+    ok(_) -> false
+  end
+end
+
 ## The size of the object, or an `error` when it is not there (an upload that did not finish).
 def size_of(store: Store, key: String) -> Result[Int]
   info = try S3.head(store.client, object_key(store, key))
   ok(info.size)
 end
 
-## The first `count` bytes of the object, which tell its type.
+## The first `count` bytes of the object, which tell its type. An empty object has no range to give, and is read as no
+## bytes.
 def first_bytes(store: Store, key: String, count: Int) -> Result[Bytes]
-  found = try S3.get_range(store.client, object_key(store, key), 0, count - 1)
-  ok(found.body)
+  case S3.get_range(store.client, object_key(store, key), 0, count - 1)
+    ok(found) -> ok(found.body)
+    error(e) if e.kind == INVALID_RANGE -> ok("".bytes)
+    error(e) -> error(e)
+  end
 end
 
 ## The link of a download: a signed `GET` that makes S3 answer with `content_type` and, unless `inline`, as a download of
@@ -256,6 +269,8 @@ end
 private
 
 HEX_DIGITS = "0123456789ABCDEF"
+# What S3 answers to a range of an object of no bytes (a 416).
+INVALID_RANGE = "s3.invalid_range"
 
 def missing_upload?(result: Result[Void]) -> Bool
   case result

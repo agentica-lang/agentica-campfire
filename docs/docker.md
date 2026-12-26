@@ -56,6 +56,10 @@ that nobody posted after a day, but a crash can leave parts of a multipart uploa
 the bucket did not answer: where the store has lifecycle rules (AWS S3, MinIO, recent rustfs), add one that aborts
 incomplete multipart uploads after a day or two, which costs nothing and keeps the bucket clean.
 
+The app itself also calls the endpoint, so it checks the certificate of an `https://` one against the certificate
+authorities of the image (`ca-certificates`, which the build fails without); mail over TLS and `https://` webhooks use
+the same ones.
+
 The image sets `GC_INITIAL_HEAP_SIZE=33554432` (a 32 MB start heap for the garbage collector,
 which cuts its pauses under load); `-e GC_INITIAL_HEAP_SIZE=...` overrides it.
 

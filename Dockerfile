@@ -77,11 +77,12 @@ RUN find public/assets -type f \( -name '*.css' -o -name '*.js' \) -exec gzip -9
 
 # Stage 2: the binary, the app and the native SQLite driver built in stage 1 (no compiler here). libsqlite3 is the
 # database (the native driver and agentica-db open the system one) and libcrypt1 (already in the base) checks the bcrypt
-# digests of a Rails Campfire.
+# digests of a Rails Campfire. ca-certificates: the app itself reads from an S3 bucket by TLS.
 FROM debian:13-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libsqlite3-0 \
+ && apt-get install -y --no-install-recommends ca-certificates libsqlite3-0 \
+ && test -s /etc/ssl/certs/ca-certificates.crt \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 1000 --create-home --shell /usr/sbin/nologin campfire \
  && mkdir -p /rails/storage/db /rails/storage/files /rails/storage/logs \

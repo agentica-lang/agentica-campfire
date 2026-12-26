@@ -38,6 +38,7 @@ OBJECTS = {}
 UPLOADS = {}
 SEEN = []
 FAIL_PART = [0]
+FAIL_GET = [""]
 ARGS = None
 ROOT = None
 
@@ -80,6 +81,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # A door for the specs of Campfire: from now on this part number of any upload is answered 500.
             with LOCK:
                 FAIL_PART[0] = int(raw_path.rsplit("/", 1)[1])
+            return self.reply(200, b"", {"Content-Type": "text/plain"})
+        if raw_path.startswith("/__stub/fail_get/"):
+            # A door for the specs of Campfire: from now on every read of an object fails, "denied" by S3 or "bare404",
+            # a 404 with no S3 error in it, as a proxy answers.
+            with LOCK:
+                FAIL_GET[0] = raw_path.rsplit("/", 1)[1]
             return self.reply(200, b"", {"Content-Type": "text/plain"})
         if raw_path == "/__stub/requests":
             with LOCK:
@@ -258,6 +265,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if method == "PUT":
             return self.put_object(key)
         if method in ("GET", "HEAD"):
+            if FAIL_GET[0] == "denied":
+                raise S3Error(403, "AccessDenied", "Access Denied")
+            if FAIL_GET[0] == "bare404":
+                return self.reply(404, b"Not Found", {"Content-Type": "text/plain"})
             return self.get_object(key, query)
         if method == "DELETE":
             with LOCK:
