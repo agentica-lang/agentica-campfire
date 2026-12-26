@@ -38,6 +38,7 @@ OBJECTS = {}
 UPLOADS = {}
 SEEN = []
 FAIL_PART = [0]
+FAIL_GET = [False]
 ARGS = None
 ROOT = None
 
@@ -80,6 +81,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # A door for the specs of Campfire: from now on this part number of any upload is answered 500.
             with LOCK:
                 FAIL_PART[0] = int(raw_path.rsplit("/", 1)[1])
+            return self.reply(200, b"", {"Content-Type": "text/plain"})
+        if raw_path == "/__stub/fail_get":
+            # A door for the specs of Campfire: from now on every read of an object is refused.
+            with LOCK:
+                FAIL_GET[0] = True
             return self.reply(200, b"", {"Content-Type": "text/plain"})
         if raw_path == "/__stub/requests":
             with LOCK:
@@ -258,6 +264,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if method == "PUT":
             return self.put_object(key)
         if method in ("GET", "HEAD"):
+            if FAIL_GET[0]:
+                raise S3Error(403, "AccessDenied", "Access Denied")
             return self.get_object(key, query)
         if method == "DELETE":
             with LOCK:

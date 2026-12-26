@@ -21,6 +21,9 @@ PARTS_SECONDS = 21_600
 ## The kind of the `error` of `finish` for parts that are not the ones of the file that was announced.
 PARTS = "campfire.parts"
 
+## The kind of the `error` of a read of an object that the bucket does not have.
+NOT_THERE = S3.NO_SUCH_KEY
+
 ## How long the link of a download lasts. A browser follows the redirect at once, so it only has to outlive that.
 DOWNLOAD_SECONDS = 60
 

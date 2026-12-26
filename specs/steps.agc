@@ -104,6 +104,7 @@ def main() -> Void
     BDD.step("the health check reports the latest schema version", &health_has_latest_version),
     BDD.step("the app said {string}", &app_said),
     BDD.step("the app said a line starting with {string}", &app_said_prefix),
+    BDD.step("the app stops, and its error output includes {string}", &stopped_having_logged),
     BDD.step("the database does not hold the token of the link", &token_is_not_stored),
     BDD.step("the database has the tables:", &has_tables),
     BDD.step("the data folder {string} is prepared", &prepare_data_dir),
@@ -919,6 +920,12 @@ def app_said_prefix(ctx: BDD.Context, args: List[String]) -> BDD.Context
   lines = text_of(ctx, STARTUP).split("\n")
   found = lines.any? do |line| line.start_with?(args[0]) end
   BDD.assert(ctx, found, "the app said:\n#{lines.join("\n")}")
+end
+
+# The error output can be read only once the program has ended, which the end of its input asks for.
+def stopped_having_logged(ctx: BDD.Context, args: List[String]) -> BDD.Context
+  stopped = BDD.then_exit(BDD.when_eof(ctx), 0, START_MS)
+  BDD.then_stderr_includes(stopped, args[0])
 end
 
 # Only a hash of the token is kept: neither the token nor a part of it is in a row of the table.

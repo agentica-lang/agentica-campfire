@@ -253,7 +253,8 @@ multipart upload (it lists the parts itself, so the browser needs no `ETag`), ch
 first bytes to find the type, as for a file of the Disk service. A form that carries the file (no script, or a bot) is
 uploaded to the bucket by the app. `GET /rooms/ID/messages/MID/attachment` checks the room as before and answers a `302` to
 a signed `GET` that lasts a minute, which carries the type and the disposition of the Disk answer; the browser fetches the
-file from the bucket. Deleting the message deletes the object. A direct upload that no message holds is deleted after a
+file from the bucket. An object that is not in the bucket is a `404`; a bucket that the app cannot read is a `503` with
+`Retry-After` and a line of the log with the message id and the kind of the error. Deleting the message deletes the object. A direct upload that no message holds is deleted after a
 day (its object first, then its row, so a row stays until its object is gone), by a task that runs at the start and every hour. A
 message that names an upload that is not the person's, is gone or did not arrive whole is answered `422` with the reason, and
 the script shows that reason and forgets the key, so the person chooses the file again; any other failure of the post

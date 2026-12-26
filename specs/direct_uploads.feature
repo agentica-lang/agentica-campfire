@@ -73,6 +73,23 @@ Feature: Direct uploads to S3
     Then the status is 404
     And the header "location" is ""
 
+  Scenario: A bucket that cannot be read is a 503 and a line of the log, not a file that is not there
+    Given I ask for a direct upload and put 5 bytes that start with "68656c6c6f"
+    And I post to "/rooms/1/messages" the message with the direct upload of the answer
+    And the S3 server refuses every read of an object
+    When I get "/rooms/1/messages/1/attachment"
+    Then the status is 503
+    And the header "retry-after" is "1"
+    And the header "location" is ""
+    And the app stops, and its error output includes "attachment not read from the bucket message_id=1 kind=s3.access_denied"
+
+  Scenario: An object that is not in the bucket is a 404
+    Given I ask for a direct upload and put 5 bytes that start with "68656c6c6f"
+    And I post to "/rooms/1/messages" the message with the direct upload of the answer
+    And I run the sql "update active_storage_blobs set key = 'gone'"
+    When I get "/rooms/1/messages/1/attachment"
+    Then the status is 404
+
   Scenario: Deleting the room deletes the objects of its messages
     Given a closed room "Files" with the members "ana@example.com"
     And I ask for a direct upload and put 5 bytes that start with "68656c6c6f"
